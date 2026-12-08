@@ -64,7 +64,7 @@ const ENTITY_HREF = {
   invoice: (id) => `/invoices?open=${id}`,
   payment: () => "/payments",
   expense: () => "/expenses",
-  catalog: () => "/settings",
+  catalog: () => "/settings?tab=catalog",
   settings: () => "/settings",
   opportunity: (id) => `/crm/opportunities/${id}`,
   account: (id) => (id ? `/crm/accounts/${id}` : "/crm/leads"),

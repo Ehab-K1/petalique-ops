@@ -1,4 +1,4 @@
-# Petalique Ops — Studio OS (v4)
+# Petalique Ops — Studio OS (v5)
 
 The operations system for Petalique Flora: a connected CRM, order pipeline, invoicing,
 payments ledger, inventory, reporting, and a public order form — in one Next.js app.
@@ -26,10 +26,48 @@ one ivory working sheet, and objects (orders, deals, customers) placed on it.
    ribbon colour and its tints automatically.
 2. Names: `NEXT_PUBLIC_BRAND_NAME` (wordmark), `NEXT_PUBLIC_BRAND_SUB` (the small line under it),
    `NEXT_PUBLIC_BRAND_PRODUCT`, `NEXT_PUBLIC_BRAND_LINE` (sign-in page sentence).
-3. Sign-in photo: `NEXT_PUBLIC_BRAND_IMAGE=/brand/login.jpg` (file in `public/brand/`) or a full URL.
-   Without it the sign-in page shows the logo panel only.
+3. Sign-in photo: upload it in **Settings → Brand** (kept in the database). `NEXT_PUBLIC_BRAND_IMAGE`
+   (a file in `public/brand/` or a full URL) is the fallback. Without either, the sign-in page shows the logo panel.
 4. Browser icon: replace `app/icon.svg`.
 5. Invoices and the public order form use the business name saved in **Settings → Business**.
+
+## v5 — photos, reports and admin
+
+**Photos & camera** on orders (reference, finished piece, delivery proof), quotes, expense receipts,
+stem intake and business cards (card scanning fills in a lead when `ANTHROPIC_API_KEY` is set).
+
+**Reports** (`/reports`): Overview, Profit & loss (accrual or cash), Sales, Customers, Operations,
+Cash flow, HST return figures and Team & commission, each with a period picker, comparisons and
+CSV downloads. Which tabs a role sees follows Roles & permissions.
+
+**Team** (`/team`, admins):
+- add people with a role (Staff, Manager, Admin), a starting password and a commission %;
+- turn access off (signs them out at once, keeps their history), set a new password, sign one
+  person — or everyone else — out of every device;
+- each person's last sign-in and device, failed attempts this week, and this month's delivered sales and commission;
+- sign-in history (every attempt, with device and network). Eight wrong passwords in 15 minutes locks an email for 15 minutes.
+- guard rails: you can't turn off or demote yourself, and the studio always keeps one active admin.
+
+**Your account** (everyone): your name at the bottom of the sidebar → change your password (needs the
+current one) or sign out your other devices.
+
+**Audit log** (`/audit`): every change and every sign-in, newest first, filterable by person, area,
+action, date and text, with a CSV download. Nothing in it can be edited.
+
+**Settings** (`/settings`, admins):
+
+| Tab | What it does |
+| --- | --- |
+| Business | Name, contact details, HST number, default tax, payment terms, quote validity, deposit, invoice closing line, with a live preview of the invoice header |
+| Roles & permissions | Switches per role: sales/money/team reports, expenses, deleting records, downloads, audit log. Enforced on the server |
+| Brand | Sign-in photo upload, and the white-label names/colour in effect |
+| Catalog | Products and add-ons on the public order form |
+| Data & backup | A full backup as a .zip of spreadsheets (trash included, secrets left out), or any one dataset |
+| System | Live checks: database, data structure, sign-in key, owner still on the starting password, daily upkeep (with "Run it now"), scheduler protection, card reading, HST number, admins |
+| Trash | Restore or permanently delete, with who deleted what |
+
+Permissions travel with the signed-in user (one query), so pages, the sidebar and API routes check
+the same switches. Tests: `npm test` (unit) and `npm run test:e2e` (Sales CRM + admin flows against a local server).
 
 ## What v4 adds — Sales CRM
 
@@ -127,12 +165,15 @@ invoices and payments (nothing is entered twice).
 | --- | --- |
 | Schema + migrations + backfill | `lib/db.js` |
 | Customer matching + status sync | `lib/sync.js` |
-| Audit log | `lib/activity.js` |
+| Audit log | `lib/activity.js` (writes), `lib/audit.js` + `app/audit/` (the log page and download) |
+| Team, sign-ins, your account | `app/team/`, `components/admin/TeamClient.js`, `app/api/users/`, `app/api/auth/account/`, `components/AccountMenu.js` |
+| Permissions | `lib/app-perms.js` (studio), `lib/permissions.js` (Sales CRM) |
+| Backups, system checks | `lib/backup.js`, `lib/zip.js`, `app/api/admin/backup/`, `lib/health.js`, `app/api/admin/upkeep/` |
 | App shell (sidebar, search, bell) | `components/Nav.js`, `CommandPalette.js`, `NotificationBell.js` |
 | Orders | `components/OrdersClient.js`, `OrderForm.js`, `OrderDetail.js`, `app/orders/[id]/` |
 | Customers | `components/CustomersClient.js`, `CustomerDetail.js`, `app/customers/[id]/` |
 | Money | `components/PaymentsClient.js`, `InvoicesClient.js`, `app/reports/` |
-| Config | `app/settings/`, `components/SettingsClient.js`, `app/api/catalog/`, `app/api/settings/` |
+| Config | `app/settings/`, `components/admin/*Settings.js`, `app/api/catalog/`, `app/api/settings/` |
 | Safety net | `app/api/trash/`, soft-delete columns everywhere |
 
 ## Environment
@@ -142,7 +183,11 @@ DATABASE_URL=postgres://...        # Neon connection string
 SESSION_SECRET=<long random string>
 ADMIN_EMAIL=owner@petalique.com    # first-boot admin (only used on empty DB)
 ADMIN_PASSWORD=<something strong>
+CRON_SECRET=<long random string>   # locks the daily upkeep endpoint to Vercel's scheduler
+ANTHROPIC_API_KEY=...              # optional: read business cards from a photo
 ```
+
+Settings → System shows which of these are in place.
 
 ## Deploy
 

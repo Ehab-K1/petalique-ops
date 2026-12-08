@@ -5,6 +5,7 @@ import { logActivity } from "@/lib/activity";
 import { syncOrderPayment, syncInvoicePayment, paymentCustomerId } from "@/lib/sync";
 import { syncOppFromOrder } from "@/lib/crm";
 import { todayISO } from "@/lib/dates";
+import { userCan } from "@/lib/app-perms";
 
 /* After any payment change, re-derive the status of everything it touches —
  * invoice → order → the sales deal (a deposit confirms a B2C booking). */
@@ -95,6 +96,9 @@ export async function DELETE(request) {
   const b = await request.json();
   if (!b.id) return NextResponse.json({ error: "Missing id." }, { status: 400 });
   const sql = await db();
+  if (!(await userCan(sql, user, "records.delete"))) {
+    return NextResponse.json({ error: "Your role can't delete payments. Ask the studio owner if this one needs to go." }, { status: 403 });
+  }
   const [before] = await sql`SELECT order_id, invoice_id, amount FROM payments WHERE id = ${b.id}`;
   await sql`UPDATE payments SET deleted_at = now() WHERE id = ${b.id}`;
   if (before) await resync(sql, before);

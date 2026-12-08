@@ -75,11 +75,14 @@ export default async function InvoicesPage({ searchParams }) {
           Share as a link or PDF. Payments update the invoice, its order and the dashboard together.
         </div>
         <InvoicesClient
+          canDelete={user.perms?.["records.delete"] !== false}
           prefill={prefill ? JSON.parse(JSON.stringify(prefill)) : null}
           invoices={plain(invoices)}
           customers={plain(customers)}
           orders={plain(orders)}
           defaultTax={Number(business.tax_rate) || 0}
+          termsDays={Number(business.payment_terms_days) || 0}
+          quoteDays={Number(business.quote_valid_days) || 0}
         />
       </div>
     </>

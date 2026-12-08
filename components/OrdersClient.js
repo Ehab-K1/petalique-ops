@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { fmtDate, money, StatusPill, localDateISO } from "./ui";
 import { Modal, Segmented, CopyButton, toast, toastUndo } from "./client";
-import { IconLink, IconTrash, IconPlus } from "./icons";
+import { IconLink, IconTrash, IconPlus, IconCamera } from "./icons";
 import OrderForm, { blankOrder, orderToForm } from "./OrderForm";
 
 const DELIVERY_STATUSES = [
@@ -38,7 +38,7 @@ const statusFor = (colKey, order) => {
   return colKey;
 };
 
-export default function OrdersClient({ orders, customers, users }) {
+export default function OrdersClient({ orders, customers, users, photoCounts = {}, proof = {}, canDelete = true }) {
   const router = useRouter();
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState(null);
@@ -89,6 +89,8 @@ export default function OrdersClient({ orders, customers, users }) {
         toastUndo(`Order #${o.id} moved to trash`, async () => {
           await api("PATCH", { id: o.id, restore: true }, "Order restored");
         });
+      } else {
+        res.json().then((d) => toast(d.error || "Couldn't delete that.", "err")).catch(() => toast("Couldn't delete that.", "err"));
       }
     });
   }
@@ -296,6 +298,11 @@ export default function OrdersClient({ orders, customers, users }) {
                             {o.phone && <span>{o.phone}</span>}
                             {o.occasion && <span>{o.occasion}</span>}
                             {o.notes && <span>Note: {o.notes}</span>}
+                            {photoCounts[o.id] > 0 && (
+                              <Link href={`/orders/${o.id}`} className="ticket-photos" title={proof[o.id] ? "Has a delivery photo" : "Photos on this order"}>
+                                <IconCamera size={13} /> {photoCounts[o.id]}{proof[o.id] ? " · proof" : ""}
+                              </Link>
+                            )}
                           </div>
                         </div>
                         <div className="ticket-figs">
@@ -328,10 +335,12 @@ export default function OrdersClient({ orders, customers, users }) {
                         </select>
                         <span className="spacer" />
                         <button className="btn btn-ghost btn-sm" onClick={() => setEditing(o)}>Edit</button>
-                        <button className="icon-btn danger" onClick={() => removeOrder(o)}
-                          title={`Delete order #${o.id}`} aria-label={`Delete order #${o.id}`}>
-                          <IconTrash size={14} />
-                        </button>
+                        {canDelete && (
+                          <button className="icon-btn danger" onClick={() => removeOrder(o)}
+                            title={`Delete order #${o.id}`} aria-label={`Delete order #${o.id}`}>
+                            <IconTrash size={14} />
+                          </button>
+                        )}
                       </div>
                     </div>
                   </article>

@@ -57,7 +57,9 @@ function totalsOf(items, taxRate, discount) {
   return { subtotal, tax, total: taxable + tax };
 }
 
-export default function InvoicesClient({ prefill, invoices, customers, orders, defaultTax = 13 }) {
+import Photos, { uploadPending } from "./Photos";
+
+export default function InvoicesClient({ prefill, invoices, customers, orders, defaultTax = 13, canDelete = true, termsDays = 14, quoteDays = 30 }) {
   const router = useRouter();
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState(null);
@@ -67,6 +69,8 @@ export default function InvoicesClient({ prefill, invoices, customers, orders, d
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [kindFilter, setKindFilter] = useState("all");
+  const [pendingPhotos, setPendingPhotos] = useState([]);
+  const [photosOnDoc, setPhotosOnDoc] = useState(true);
 
   const [origin, setOrigin] = useState("");
   useEffect(() => { setOrigin(window.location.origin); }, []);
@@ -130,6 +134,8 @@ export default function InvoicesClient({ prefill, invoices, customers, orders, d
         toastUndo(`${inv.number} moved to trash`, async () => {
           await api("PATCH", { id: inv.id, restore: true }, "Restored");
         });
+      } else {
+        res.json().then((d) => toast(d.error || "Couldn't delete that.", "err")).catch(() => toast("Couldn't delete that.", "err"));
       }
     });
   }
@@ -178,10 +184,18 @@ export default function InvoicesClient({ prefill, invoices, customers, orders, d
       isEdit ? { ...form, id: editing.id, edit: true } : form,
       isEdit ? "Saved" : `${KIND_LABEL[form.kind]} created`
     );
+    if (res.ok && !isEdit && pendingPhotos.length) {
+      const d = await res.clone().json().catch(() => ({}));
+      if (d.id) {
+        await uploadPending("invoice", d.id, pendingPhotos.map((p) => ({ ...p, on_document: photosOnDoc })));
+        router.refresh();
+      }
+    }
     setSaving(false);
     if (res.ok) {
       setShowForm(false);
       setEditing(null);
+      setPendingPhotos([]);
       setForm(blankForm(defaultTax));
     } else {
       const d = await res.json().catch(() => ({}));
@@ -363,8 +377,13 @@ export default function InvoicesClient({ prefill, invoices, customers, orders, d
           <input type="date" value={form.issue_date} onChange={(e) => setForm({ ...form, issue_date: e.target.value })} required />
         </label>
         <label className="field">
-          <span>{form.kind === "quote" ? "Valid until, optional" : "Due date, optional"}</span>
+          <span>{form.kind === "quote" ? "Valid until" : "Due date"}</span>
           <input type="date" value={form.due_date} onChange={(e) => setForm({ ...form, due_date: e.target.value })} />
+          {!form.due_date && !editing && (form.kind === "quote" ? quoteDays : termsDays) > 0 && (
+            <span className="field-hint">
+              Left empty, it's set {form.kind === "quote" ? quoteDays : termsDays} days after the issue date.
+            </span>
+          )}
         </label>
       </div>
       <div className="form-grid-2">
@@ -384,6 +403,29 @@ export default function InvoicesClient({ prefill, invoices, customers, orders, d
         <textarea rows={3} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })}
           placeholder={"Please review the quotation details above for accuracy.\nSend Interac e-Transfer to: hello@petaliqueflora.com\nFinal floral requests must be finalized 14 days prior to the event."} />
       </label>
+
+      <div>
+        <span className="field-label">Photos — the inspiration, a mock-up, the venue</span>
+        <Photos
+          key={editing ? `inv-${editing.id}` : "inv-new"}
+          entity="invoice"
+          entityId={editing ? editing.id : null}
+          kinds={[["reference", "Photos"]]}
+          allowDocument
+          pending={pendingPhotos}
+          onPending={setPendingPhotos}
+          compact
+          emptyHint={editing
+            ? "Open a photo and choose “Show on the quote” to put it on the document the customer sees."
+            : "Photos added here can appear on the document the customer opens."}
+        />
+        {!editing && pendingPhotos.length > 0 && (
+          <label className="check-row" style={{ marginTop: 8 }}>
+            <input type="checkbox" checked={photosOnDoc} onChange={(e) => setPhotosOnDoc(e.target.checked)} />
+            <span>Show {pendingPhotos.length === 1 ? "this photo" : "these photos"} on the {KIND_LABEL[form.kind].toLowerCase()}</span>
+          </label>
+        )}
+      </div>
 
       <div className="doc-totals" style={{ maxWidth: "none" }}>
         <div className="trow"><span>Subtotal</span><span>{money(t.subtotal)}</span></div>
@@ -537,7 +579,7 @@ export default function InvoicesClient({ prefill, invoices, customers, orders, d
                               else toast(d.error || "Could not create an order from this document.", "err");
                             } },
                             { label: "Edit", onClick: () => startEdit(inv) },
-                            { label: "Delete", danger: true, onClick: () => removeInvoice(inv) },
+                            canDelete && { label: "Delete", danger: true, onClick: () => removeInvoice(inv) },
                           ]} />
                         </span>
                       </td>

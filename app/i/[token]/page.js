@@ -37,6 +37,12 @@ export default async function PublicInvoicePage({ params }) {
   const depositPct = Number(inv.deposit_pct) || 0;
   const depositAmt = depositPct > 0 ? t.total * (depositPct / 100) : 0;
   const steps = String(inv.notes || "").split("\n").map((s) => s.trim()).filter(Boolean);
+  let photos = [];
+  try {
+    photos = await sql`SELECT token, caption, width, height FROM media
+      WHERE entity = 'invoice' AND entity_id = ${inv.id} AND on_document = true AND token IS NOT NULL AND deleted_at IS NULL
+      ORDER BY created_at ASC, id ASC`;
+  } catch { /* photos arrive with the v5 migration */ }
 
   // group consecutive items sharing the same section label under one divider row
   // (e.g. "Friday, August 7, 2026" / "Saturday, August 8, 2026")
@@ -64,6 +70,7 @@ export default async function PublicInvoicePage({ params }) {
           {business.tagline && <div className="doc-tagline">{business.tagline}</div>}
           <div className="contact">{[business.email, business.phone].filter(Boolean).join(" | ")}</div>
           {business.address && <div className="contact">{business.address}</div>}
+          {business.hst_number && <div className="contact">HST registration {business.hst_number}</div>}
         </div>
 
         <hr className="doc-rule" />
@@ -147,6 +154,23 @@ export default async function PublicInvoicePage({ params }) {
             </div>
           )}
         </div>
+
+        {photos.length > 0 && (
+          <>
+            <div className="doc-steps-title" style={{ marginTop: 26 }}>{isQuote ? "The look we're planning" : "Photos"}</div>
+            <div className="doc-photos">
+              {photos.map((ph) => (
+                <figure key={ph.token}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <a href={`/api/public/media/${ph.token}`} target="_blank" rel="noreferrer">
+                    <img src={`/api/public/media/${ph.token}?v=thumb`} alt={ph.caption || "Reference photo"} loading="lazy" />
+                  </a>
+                  {ph.caption && <figcaption>{ph.caption}</figcaption>}
+                </figure>
+              ))}
+            </div>
+          </>
+        )}
 
         {steps.length > 0 && (
           <div className="doc-steps">

@@ -2,6 +2,7 @@ import Nav from "@/components/Nav";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import InventoryClient from "@/components/InventoryClient";
+import { firstMedia } from "@/lib/media";
 
 export const dynamic = "force-dynamic";
 
@@ -19,6 +20,7 @@ export default async function InventoryPage() {
     WHERE status NOT IN ('delivered','picked_up','cancelled') AND deleted_at IS NULL
     ORDER BY delivery_date ASC`;
 
+  const photos = await firstMedia(sql, "inventory", "intake");
   const plain = (rows) => JSON.parse(JSON.stringify(rows));
 
   return (
@@ -29,7 +31,8 @@ export default async function InventoryPage() {
         <div className="page-sub">
           Log intake, watch freshness, and assign stems to orders.
         </div>
-        <InventoryClient batches={plain(batches)} openOrders={plain(openOrders)} />
+        <InventoryClient batches={plain(batches)} openOrders={plain(openOrders)} photos={photos}
+          canDelete={user.perms?.["records.delete"] !== false} />
       </div>
     </>
   );

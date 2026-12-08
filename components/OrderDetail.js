@@ -7,6 +7,13 @@ import { MoreMenu } from "./crm/kit";
 import { fmtDate, fmtDateLong, money, StatusPill, localDateISO } from "./ui";
 import { Modal, toast, toastUndo } from "./client";
 import OrderForm, { orderToForm } from "./OrderForm";
+import Photos from "./Photos";
+
+const ORDER_PHOTO_KINDS = [
+  ["reference", "What they asked for"],
+  ["arrangement", "What we made"],
+  ["delivery", "Delivery proof"],
+];
 
 const DELIVERY_PATH = [
   ["pending", "Pending"], ["confirmed", "Confirmed"], ["prepping", "Prepping"],
@@ -32,7 +39,7 @@ function timeAgo(ts) {
   return new Date(ts).toLocaleDateString("en-CA", { month: "short", day: "numeric" });
 }
 
-export default function OrderDetail({ order, payments, invoices, activity, customer, customers, users, paid }) {
+export default function OrderDetail({ order, payments, invoices, activity, customer, customers, users, paid, photos = [], businessName = "", canDelete = true }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [payOpen, setPayOpen] = useState(false);
@@ -43,6 +50,10 @@ export default function OrderDetail({ order, payments, invoices, activity, custo
   const path = isPickup ? PICKUP_PATH : DELIVERY_PATH;
   const cancelled = order.status === "cancelled";
   const stepIdx = path.findIndex(([v]) => v === order.status);
+  const doneStatus = isPickup ? "picked_up" : "delivered";
+  const [proofJustAdded, setProofJustAdded] = useState(false);
+  const hasProof = photos.some((p) => p.kind === "delivery");
+  const awaitingProof = !cancelled && !hasProof && ["out_for_delivery", "ready_for_pickup"].includes(order.status);
 
   const [payForm, setPayForm] = useState({
     amount: "", method: "cash",
@@ -108,6 +119,9 @@ export default function OrderDetail({ order, payments, invoices, activity, custo
       });
       router.push("/orders");
       router.refresh();
+    } else {
+      const d = await res.json().catch(() => ({}));
+      toast(d.error || "Couldn't delete this order.", "err");
     }
   }
 
@@ -145,7 +159,7 @@ export default function OrderDetail({ order, payments, invoices, activity, custo
           {cancelled && (
             <button className="btn btn-ghost btn-sm" onClick={() => setStatus("pending")}>Reopen order</button>
           )}
-          <MoreMenu label="More for this order" items={[{ label: "Delete order", danger: true, onClick: removeOrder }]} />
+          <MoreMenu label="More for this order" items={[canDelete && { label: "Delete order", danger: true, onClick: removeOrder }]} />
         </div>
       </div>
 
@@ -193,6 +207,34 @@ export default function OrderDetail({ order, payments, invoices, activity, custo
             </div>
           </div>
 
+          {/* photos: the brief, the finished piece, proof at the door */}
+          <div className="card">
+            <div className="card-title">
+              Photos
+              <span className="spacer" />
+              {photos.length > 0 && <span className="muted" style={{ fontSize: 12.5, fontWeight: 500 }}>{photos.length} saved</span>}
+            </div>
+            {proofJustAdded && order.status !== doneStatus && !cancelled && (
+              <div className="photo-callout">
+                <span>{isPickup ? "Pickup" : "Delivery"} photo saved. Mark the order as {isPickup ? "picked up" : "delivered"}?</span>
+                <button className="btn btn-sm" type="button" onClick={async () => { await setStatus(doneStatus); setProofJustAdded(false); }}>
+                  Mark {isPickup ? "picked up" : "delivered"}
+                </button>
+              </div>
+            )}
+            <Photos
+              entity="order"
+              entityId={order.id}
+              kinds={ORDER_PHOTO_KINDS.map(([k, l]) => (k === "delivery" && isPickup ? [k, "Pickup proof"] : [k, l]))}
+              initial={photos}
+              cta={awaitingProof ? { kind: "delivery", label: isPickup ? "Take pickup photo" : "Take delivery photo" } : null}
+              share={{ kind: "delivery", name: customer?.name || order.customer_name, phone: order.phone || customer?.phone, business: businessName, pickup: isPickup }}
+              onChange={(next, added) => {
+                if (added?.kind === "delivery") setProofJustAdded(true);
+                router.refresh();
+              }}
+            />
+          </div>
           {/* money */}
           <div className="card">
             <div className="card-title">

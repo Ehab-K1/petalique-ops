@@ -3,12 +3,17 @@ import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import ExpensesClient from "@/components/ExpensesClient";
 import { todayISO } from "@/lib/dates";
+import { redirect } from "next/navigation";
+import { getAppPerms, appCan } from "@/lib/app-perms";
+import { firstMedia } from "@/lib/media";
 
 export const dynamic = "force-dynamic";
 
 export default async function ExpensesPage() {
   const user = await requireUser();
   const sql = await db();
+  const perms = await getAppPerms(sql);
+  if (!appCan(user, "expenses.manage", perms)) redirect("/?denied=expenses");
   const __today = todayISO(); // studio-local date (the database clock is UTC)
 
   const expenses = await sql`
@@ -39,6 +44,7 @@ export default async function ExpensesPage() {
     SELECT COALESCE(SUM(total),0)::numeric AS s FROM orders
     WHERE deleted_at IS NULL AND status IN ('delivered','picked_up') AND delivery_date >= date_trunc('month', ${__today}::date)`;
 
+  const receipts = await firstMedia(sql, "expense", "receipt");
   const plain = (rows) => JSON.parse(JSON.stringify(rows));
 
   return (
@@ -47,7 +53,7 @@ export default async function ExpensesPage() {
       <div className="page">
         <div className="page-title">Expenses</div>
         <div className="page-sub">
-          Every dollar going out, so the profit numbers stay honest.
+          Every dollar going out, with its receipt, so profit and HST stay honest.
         </div>
         <ExpensesClient
           expenses={plain(expenses)}
@@ -56,6 +62,8 @@ export default async function ExpensesPage() {
           thisYear={plain(thisYear)[0]}
           byCategory={plain(byCategory)}
           revenueThisMonth={plain(revenueThisMonth)[0]}
+          receipts={receipts}
+          canDelete={appCan(user, "records.delete", perms)}
         />
       </div>
     </>

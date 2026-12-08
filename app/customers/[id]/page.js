@@ -35,6 +35,7 @@ export default async function CustomerDetailPage({ params }) {
               An admin can restore this customer from Settings → Trash.
             </p>
             <Link href="/customers" className="btn">← Back to customers</Link>
+            {user.role === "admin" && <Link href="/settings?tab=trash" className="btn btn-ghost" style={{ marginLeft: 8 }}>Open the trash</Link>}
           </div>
         </div>
       </>
@@ -107,6 +108,14 @@ export default async function CustomerDetailPage({ params }) {
   }
   const users = await sql`SELECT id, name FROM users ORDER BY name`;
   const business = await getBusiness(sql);
+  let gallery = [];
+  try {
+    gallery = await sql`SELECT m.id, m.kind, m.caption, m.created_at, o.id AS order_id, o.delivery_date, o.occasion
+      FROM media m JOIN orders o ON o.id = m.entity_id
+      WHERE m.entity = 'order' AND m.kind IN ('arrangement','delivery') AND m.deleted_at IS NULL
+        AND o.customer_id = ${id} AND o.deleted_at IS NULL
+      ORDER BY o.delivery_date DESC, m.id DESC LIMIT 24`;
+  } catch { /* photos arrive with the v5 migration */ }
   const plain = (x) => JSON.parse(JSON.stringify(x));
 
   return (
@@ -114,6 +123,7 @@ export default async function CustomerDetailPage({ params }) {
       <Nav user={user} />
       <div className="page">
         <CustomerDetail
+          canDelete={user.perms?.["records.delete"] !== false}
           customer={plain(customer)}
           orders={plain(orders)}
           invoices={plain(invoicesWithTotals)}
@@ -122,6 +132,7 @@ export default async function CustomerDetailPage({ params }) {
           allCustomers={plain(allCustomers)}
           stats={plain(stats)}
           isAdmin={user.role === "admin"}
+          gallery={plain(gallery)}
         />
         <CustomerCrm customer={plain(customer)} stats={plain(crmStats)} orders={plain(orders)}
           opps={plain(crmData.opps)} tasks={plain(crmData.tasks)} activities={plain(crmData.activities)}

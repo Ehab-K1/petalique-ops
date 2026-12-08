@@ -12,7 +12,7 @@ const TYPES = [
   ["corporate", "Corporate"], ["wholesale", "Wholesale"],
 ];
 
-export default function CustomerDetail({ customer, orders, invoices, payments, activity, allCustomers, stats, isAdmin }) {
+export default function CustomerDetail({ customer, orders, invoices, payments, activity, allCustomers, stats, isAdmin, gallery = [], canDelete = true }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [merging, setMerging] = useState(false);
@@ -73,6 +73,9 @@ export default function CustomerDetail({ customer, orders, invoices, payments, a
       });
       router.push("/customers");
       router.refresh();
+    } else {
+      const d = await res.json().catch(() => ({}));
+      toast(d.error || "Couldn't delete this customer.", "err");
     }
   }
 
@@ -103,7 +106,7 @@ export default function CustomerDetail({ customer, orders, invoices, payments, a
           <button className="btn btn-ghost btn-sm" onClick={() => setEditing(true)}>Edit</button>
           <MoreMenu label="More for this customer" items={[
             isAdmin && { label: "Merge a duplicate into this customer", onClick: () => setMerging(true) },
-            { label: "Delete customer", danger: true, onClick: removeCustomer },
+            canDelete && { label: "Delete customer", danger: true, onClick: removeCustomer },
           ]} />
         </div>
       </div>
@@ -149,6 +152,25 @@ export default function CustomerDetail({ customer, orders, invoices, payments, a
               </Link>
             ))}
           </div>
+
+          {gallery.length > 0 && (
+            <div className="card">
+              <div className="card-title">
+                What we've made for them
+                <span className="spacer" />
+                <span className="muted" style={{ fontSize: 12.5, fontWeight: 500 }}>Open one to see the order behind it</span>
+              </div>
+              <div className="past-work">
+                {gallery.map((g) => (
+                  <Link key={g.id} href={`/orders/${g.order_id}`} className="past-work-item" title={g.caption || `Order #${g.order_id}`}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={`/api/media/${g.id}?v=thumb`} alt={g.caption || `Order #${g.order_id}`} loading="lazy" />
+                    <span>{fmtDate(g.delivery_date)}{g.occasion ? ` · ${g.occasion}` : ""}</span>
+                  </Link>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div className="card">
             <div className="card-title">Payments</div>

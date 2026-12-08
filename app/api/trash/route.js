@@ -56,6 +56,20 @@ export async function GET() {
     ...expenses.map((r) => ({ entity: "expense", id: r.id, deleted_at: r.deleted_at, title: r.description, sub: `$${Number(r.amount).toFixed(2)} · ${shortDate(r.expense_date)}` })),
   ].sort((a, b) => new Date(b.deleted_at) - new Date(a.deleted_at));
 
+  // who put each one here (the latest "deleted" entry in the audit log for that record)
+  const LOGGED_AS = { deal: "opportunity", business: "account", lead: "contact" };
+  if (items.length) {
+    const ents = [...new Set(items.map((i) => LOGGED_AS[i.entity] || i.entity))];
+    const ids = [...new Set(items.map((i) => i.id))];
+    try {
+      const who = await sql`SELECT DISTINCT ON (entity, entity_id) entity, entity_id, user_name
+        FROM activity WHERE action = 'deleted' AND entity = ANY(${ents}::text[]) AND entity_id = ANY(${ids}::int[])
+        ORDER BY entity, entity_id, created_at DESC`;
+      const by = Object.fromEntries(who.map((w) => [`${w.entity}:${w.entity_id}`, w.user_name]));
+      for (const i of items) i.deleted_by = by[`${LOGGED_AS[i.entity] || i.entity}:${i.id}`] || "";
+    } catch { /* the list still works without names */ }
+  }
+
   return NextResponse.json({ items });
 }
 

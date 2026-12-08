@@ -126,6 +126,7 @@ export const PATCH = route(async ({ user, sql, crm, body: b }) => {
       if (status === "fulfilled") {
         await sql`UPDATE orders SET status = CASE WHEN fulfillment_type = 'pickup' THEN 'picked_up' ELSE 'delivered' END, updated_at = now()
           WHERE id = ${po.order_id} AND status NOT IN ('delivered','picked_up','cancelled')`;
+        try { await sql`UPDATE orders SET fulfilled_at = COALESCE(fulfilled_at, now()) WHERE id = ${po.order_id}`; } catch { /* pre-v5 */ }
       } else if (map[status]) {
         await sql`UPDATE orders SET status = ${map[status]}, updated_at = now() WHERE id = ${po.order_id} AND status NOT IN ('delivered','picked_up')`;
       }

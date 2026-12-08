@@ -23,7 +23,7 @@ const BLANK = {
   paid_date: localDateISO(), reference: "", notes: "",
 };
 
-export default function PaymentsClient({ payments, orders, invoices, monthTotal, byMethod, outstanding }) {
+export default function PaymentsClient({ payments, orders, invoices, monthTotal, byMethod, outstanding, canDelete = true }) {
   const router = useRouter();
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState(null);
@@ -56,6 +56,8 @@ export default function PaymentsClient({ payments, orders, invoices, monthTotal,
         toastUndo(`Payment of ${money(p.amount)} moved to trash`, async () => {
           await api("PATCH", { id: p.id, restore: true }, "Payment restored");
         });
+      } else {
+        res.json().then((d) => toast(d.error || "Couldn't delete that.", "err")).catch(() => toast("Couldn't delete that.", "err"));
       }
     });
   }
@@ -298,7 +300,7 @@ export default function PaymentsClient({ payments, orders, invoices, monthTotal,
                     <td className="num">
                       <MoreMenu label="More for this payment" items={[
                         { label: "Edit payment", onClick: () => startEdit(p) },
-                        { label: "Delete payment", danger: true, onClick: () => removePayment(p) },
+                        canDelete && { label: "Delete payment", danger: true, onClick: () => removePayment(p) },
                       ]} />
                     </td>
                   </tr>

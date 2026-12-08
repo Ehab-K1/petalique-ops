@@ -11,6 +11,7 @@ import TaskList from "./TaskList";
 import LeadForm from "./LeadForm";
 import ContactEdit from "./ContactEdit";
 import NewDeal from "./NewDeal";
+import Photos from "../Photos";
 import { stageLabel, CONSENT_TYPES } from "@/lib/crm-constants";
 import { fmtDate, money, StatusPill, localDateISO } from "../ui";
 
@@ -178,6 +179,10 @@ export default function Profile(props) {
               <dt>Added</dt><dd>{fmtWhen(r.created_at)}</dd>
             </dl>
             {r.notes && <p style={{ marginTop: 10, whiteSpace: "pre-wrap", fontSize: 13 }}>{r.notes}</p>}
+            <div style={{ marginTop: 16, paddingTop: 14, borderTop: "1px solid var(--rule)" }}>
+              <Photos entity={isAccount ? "account" : "contact"} entityId={r.id}
+                kinds={[["card", "Business card"], ["photo", isAccount ? "Their space" : "Photos"]]} compact />
+            </div>
           </div>
 
           {isAccount && (

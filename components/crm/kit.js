@@ -148,7 +148,7 @@ export function MoreFilters({ count = 0, onClear, children }) {
 
 /* Small overflow menu for secondary actions. The panel is positioned against the
    window, so it is never clipped by a scrolling table or board. */
-export function MoreMenu({ items, label = "More actions", ghost = true }) {
+export function MoreMenu({ items, label = "More actions", ghost = true, text, icon }) {
   const [pos, setPos] = useState(null);
   const list = items.filter(Boolean);
   if (!list.length) return null;
@@ -156,14 +156,15 @@ export function MoreMenu({ items, label = "More actions", ghost = true }) {
     if (pos) { setPos(null); return; }
     const r = e.currentTarget.getBoundingClientRect();
     const below = window.innerHeight - r.bottom > 260;
-    setPos({ right: Math.max(8, window.innerWidth - r.right), ...(below ? { top: r.bottom + 6 } : { bottom: window.innerHeight - r.top + 6 }) });
+    // opening upwards must clear the stylesheet's `top`, or the panel collapses below the screen
+    setPos({ right: Math.max(8, window.innerWidth - r.right), ...(below ? { top: r.bottom + 6, bottom: "auto" } : { top: "auto", bottom: window.innerHeight - r.top + 6 }) });
   }
   const close = () => setPos(null);
   return (
     <span className="more-wrap">
-      <button type="button" className={ghost ? "icon-btn more-btn" : "btn btn-ghost btn-sm"} aria-label={label} title={label}
+      <button type="button" className={text ? "btn btn-ghost btn-sm" : ghost ? "icon-btn more-btn" : "btn btn-ghost btn-sm"} aria-label={label} title={label}
         aria-haspopup="menu" aria-expanded={!!pos} onClick={toggle}>
-        <IconMore size={16} />
+        {text ? <>{icon}{text}</> : <IconMore size={16} />}
       </button>
       {pos && (
         <>
@@ -171,7 +172,9 @@ export function MoreMenu({ items, label = "More actions", ghost = true }) {
           <div className="menu-panel" role="menu" style={{ position: "fixed", ...pos, left: "auto" }}
             onKeyDown={(e) => { if (e.key === "Escape") close(); }}>
             {list.map((it) => it.href
-              ? (it.external
+              ? (it.download
+                  ? <a key={it.label} href={it.href} download className="menu-item" role="menuitem" onClick={close}>{it.label}</a>
+                  : it.external
                   ? <a key={it.label} href={it.href} target="_blank" rel="noreferrer" className="menu-item" role="menuitem" onClick={close}>{it.label}</a>
                   : <Link key={it.label} href={it.href} className="menu-item" role="menuitem" onClick={close}>{it.label}</Link>)
               : <button key={it.label} type="button" className={"menu-item" + (it.danger ? " danger" : "")} role="menuitem" onClick={() => { close(); it.onClick(); }}>{it.label}</button>)}

@@ -43,23 +43,19 @@ export default function CustomerCrm({ customer: c, stats, orders, opps, tasks, a
   const pipeline = ["wholesale", "corporate", "planner", "venue"].includes(c.type) ? "b2b" : "b2c";
 
   return (
-    <div style={{ marginTop: 18 }}>
-      <div className="detail-head" style={{ marginBottom: 10 }}>
-        <div className="detail-title" style={{ fontSize: 19 }}>Relationship &amp; sales
-          <span className="pill pill-gold">{CATEGORY_LABEL[c.category] || "Uncategorised"}</span>
-          {c.consent_type === "unsubscribed" && <span className="pill pill-rust">Do not market</span>}
-        </div>
-        <div className="detail-actions">
-          <button className="btn btn-sm" onClick={() => setDeal(true)}>+ New deal</button>
-          <button className="btn btn-ghost btn-sm" onClick={() => setEdit(true)}>Edit preferences &amp; dates</button>
-        </div>
+    <div style={{ marginTop: 34 }}>
+      <div className="section-title">
+        Relationship
+        <span className="pill pill-gold">{CATEGORY_LABEL[c.category] || "Uncategorised"}</span>
+        {c.consent_type === "unsubscribed" && <span className="pill pill-rust">Do not market</span>}
+        <span className="spacer" />
+        <button className="btn btn-sm" onClick={() => setDeal(true)}>New deal</button>
+        <button className="btn btn-ghost btn-sm" onClick={() => setEdit(true)}>Preferences and dates</button>
       </div>
 
       <div className="kpis">
-        <div className="card kpi"><div className="kpi-label">Total lifetime value</div><div className="kpi-value">{money0(stats.ltv)}</div><div className="kpi-sub">all booked orders</div></div>
-        <div className="card kpi"><div className="kpi-label">Completed orders</div><div className="kpi-value">{stats.completedCount}</div><div className="kpi-sub">{stats.bookedCount} booked in total</div></div>
-        <div className="card kpi"><div className="kpi-label">Average order</div><div className="kpi-value">{money0(stats.avg)}</div></div>
-        <div className="card kpi"><div className="kpi-label">First / latest purchase</div><div className="kpi-value" style={{ fontSize: 15 }}>{stats.first ? `${fmtDate(stats.first)} → ${fmtDate(stats.last)}` : "—"}</div></div>
+        <div className="card kpi"><div className="kpi-label">Booked in total</div><div className="kpi-value">{money0(stats.ltv)}</div><div className="kpi-sub">{stats.bookedCount} order{stats.bookedCount === 1 ? "" : "s"}, {stats.completedCount} finished</div></div>
+        <div className="card kpi"><div className="kpi-label">First and latest order</div><div className="kpi-value" style={{ fontSize: 21 }}>{stats.first ? (fmtDate(stats.first) === fmtDate(stats.last) ? fmtDate(stats.first) : `${fmtDate(stats.first)} – ${fmtDate(stats.last)}`) : "—"}</div></div>
         <div className="card kpi"><div className="kpi-label">Buys every</div><div className="kpi-value">{stats.avgGapDays ? `${stats.avgGapDays}d` : "—"}</div><div className="kpi-sub">{stats.avgGapDays ? "average gap between orders" : "needs 2+ orders"}</div></div>
         <div className="card kpi"><div className="kpi-label">Outstanding balance</div><div className="kpi-value" style={stats.outstanding > 0 ? { color: "var(--rust)" } : undefined}>{money(stats.outstanding)}</div></div>
       </div>

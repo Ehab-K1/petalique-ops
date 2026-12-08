@@ -70,9 +70,9 @@ export default function Tasks({ tasks, targets, users, me, canAssign }) {
     return (
       <div className="card">
         <div className="cal-head">
-          <button className="btn btn-ghost btn-sm" onClick={() => setCal(cm === 0 ? [cy - 1, 11] : [cy, cm - 1])}>← Prev</button>
+          <button className="btn btn-ghost btn-sm" onClick={() => setCal(cm === 0 ? [cy - 1, 11] : [cy, cm - 1])}>Previous</button>
           <div className="cal-month">{first.toLocaleDateString("en-CA", { month: "long", year: "numeric" })}</div>
-          <button className="btn btn-ghost btn-sm" onClick={() => setCal(cm === 11 ? [cy + 1, 0] : [cy, cm + 1])}>Next →</button>
+          <button className="btn btn-ghost btn-sm" onClick={() => setCal(cm === 11 ? [cy + 1, 0] : [cy, cm + 1])}>Next</button>
         </div>
         <div className="cal-grid">
           {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((x) => <div className="cal-dow" key={x}>{x}</div>)}

@@ -17,11 +17,10 @@ export default async function LeadsPage({ searchParams }) {
   return (
     <>
       <Nav user={user} />
-      <div className="page page-wide" style={{ maxWidth: 1400 }}>
+      <div className="page">
         <div className="page-title">{archived ? "Archived leads" : "Leads & prospects"}</div>
         <div className="page-sub">
-          One searchable list of every business you're courting and every person who has asked about flowers.
-          Returning customers are linked to their existing customer record, never duplicated.
+          Every business you're courting and everyone who has asked about flowers, in one list.
         </div>
         <Leads accounts={plain(accounts)} people={plain(people)} users={plain(users)}
           me={{ id: user.id }} archived={archived}

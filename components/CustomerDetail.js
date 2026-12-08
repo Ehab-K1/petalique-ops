@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { MoreMenu } from "./crm/kit";
 import { fmtDate, money, StatusPill } from "./ui";
 import { Modal, toast, toastUndo, CountUp, Tilt } from "./client";
 
@@ -86,21 +87,24 @@ export default function CustomerDetail({ customer, orders, invoices, payments, a
       <div className="detail-head">
         <div>
           <div className="detail-title">
+            <span className="monogram lg" aria-hidden="true">{(customer.name || "?").trim().charAt(0).toUpperCase()}</span>
             {customer.name}
-            <span className="pill pill-green" style={{ textTransform: "capitalize" }}>{customer.type}</span>
-            {customer.company && <span className="muted" style={{ fontSize: 16 }}>· {customer.company}</span>}
+            <span className="pill pill-gray" style={{ textTransform: "capitalize" }}>{customer.type}</span>
           </div>
           <div className="detail-sub">
-            {[customer.phone, customer.email].filter(Boolean).join(" · ") || "No contact info yet"}
-            {stats.firstOrder ? ` · customer since ${fmtDate(stats.firstOrder)}` : ""}
+            {customer.company && <><strong style={{ fontWeight: 600, color: "var(--ink)" }}>{customer.company}</strong>{"  ·  "}</>}
+            {[customer.phone, customer.email].filter(Boolean).join("  ·  ") || "No contact details yet"}
+            {stats.firstOrder ? `  ·  customer since ${fmtDate(stats.firstOrder)}` : ""}
           </div>
         </div>
         <div className="detail-actions">
-          <Link href={`/orders?new=1&customer=${customer.id}`} className="btn btn-sm">+ New order</Link>
-          <Link href={`/invoices?new=1&customer=${customer.id}`} className="btn btn-ghost btn-sm">+ Invoice</Link>
+          <Link href={`/orders?new=1&customer=${customer.id}`} className="btn btn-sm">New order</Link>
+          <Link href={`/invoices?new=1&customer=${customer.id}`} className="btn btn-ghost btn-sm">New invoice</Link>
           <button className="btn btn-ghost btn-sm" onClick={() => setEditing(true)}>Edit</button>
-          {isAdmin && <button className="btn btn-ghost btn-sm" onClick={() => setMerging(true)}>Merge duplicate</button>}
-          <button className="btn-danger btn" onClick={removeCustomer}>Delete</button>
+          <MoreMenu label="More for this customer" items={[
+            isAdmin && { label: "Merge a duplicate into this customer", onClick: () => setMerging(true) },
+            { label: "Delete customer", danger: true, onClick: removeCustomer },
+          ]} />
         </div>
       </div>
 

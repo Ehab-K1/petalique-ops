@@ -1,0 +1,42 @@
+/*
+ * Brand theme
+ * -----------
+ * Everything that makes this app look like one particular studio lives here.
+ * To white-label it for another business, change these values (and the names
+ * in lib/brand.js) — nothing else in the stylesheet hard-codes a brand colour.
+ *
+ * Pétalique: card ivory, bridal red ribbon, stem green, marigold, rose —
+ * taken from the studio's own sleeves and gift box.
+ */
+
+:root {
+  /* the ribbon — titles, the one main action on a screen, the current page */
+  --brand: #7a1e2a;
+  --brand-deep: #5c1520;
+  --brand-tint: #f6e7e5;
+  --brand-line: #ebcfcb;
+  --brand-ink: #3a1418;
+
+  /* paper — the table, the sheet laid on it, and the cards placed on the sheet */
+  --table: #ece4d6;
+  --table-deep: #e2d7c6;
+  --sheet: #fbf8f2;
+  --card: #fffdf9;
+
+  /* the thread of the gajra string (progress beads) */
+  --thread: #d8c7b2;
+
+  /* supporting sleeve colours */
+  --stem: #2e4a3b;        /* done · paid · delivered · won */
+  --stem-tint: #e3ebe1;
+  --marigold: #b8862f;    /* coming up · needs a look */
+  --marigold-ink: #8a5f1c;
+  --marigold-tint: #f6ead2;
+  --rose: #e3b7b5;
+  --rose-tint: #f7e9e7;
+
+  /* typefaces — one modern sans for the whole app; the Didone only draws the logo */
+  --font-sans: "Instrument Sans Variable", "Instrument Sans", -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: var(--font-sans);
+  --font-wordmark: "Bodoni Moda Variable", "Bodoni Moda", "Didot", "Bodoni 72", Georgia, serif;
+}

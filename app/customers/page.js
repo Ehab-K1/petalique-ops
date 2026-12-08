@@ -36,7 +36,7 @@ export default async function CustomersPage() {
       <div className="page">
         <div className="page-title">Customers</div>
         <div className="page-sub">
-          Every buyer with their full history — orders from the web form and staff entries link here automatically. Click a customer for their 360° view.
+          Every buyer and their full history. Open a name for the complete picture.
         </div>
         <CustomersClient customers={plain(customers)} />
       </div>

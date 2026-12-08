@@ -35,9 +35,9 @@ export default async function SalesReports({ searchParams }) {
   return (
     <>
       <Nav user={user} />
-      <div className="page" style={{ maxWidth: 1300 }}>
+      <div className="page">
         <div className="page-title">Sales reports</div>
-        <div className="page-sub">{range.label}{scope ? " · your records only" : ""}. Operations reports (revenue, expenses, invoice aging) stay on the main <Link className="link-green" href="/reports">Reports</Link> page.</div>
+        <div className="page-sub">{range.label}{scope ? " · your records only" : ""}. Revenue, expenses and invoice aging live on the main <Link className="link-green" href="/reports">Reports</Link> page.</div>
         <SalesSubNav canTeam={can(user, "crm.team", crm)} />
         <div className="chip-group" style={{ marginBottom: 12 }}>
           {available.map((r) => (

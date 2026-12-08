@@ -33,7 +33,7 @@ export default async function TeamPage() {
       <div className="page">
         <div className="page-title">Team</div>
         <div className="page-sub">
-          Give each partner their own login. Orders can be assigned to anyone here, and their sales are tracked on the dashboard.
+          One login per partner. Assign orders to anyone here; their sales show on the dashboard.
         </div>
         <TeamClient users={plain(users)} me={user.id} />
       </div>

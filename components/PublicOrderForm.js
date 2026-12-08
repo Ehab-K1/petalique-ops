@@ -75,8 +75,9 @@ export default function PublicOrderForm({ products, addons, business }) {
     <div style={{ minHeight: "100vh" }}>
       <div className="public-wrap">
         <div className="public-hero">
-          <div className="mark"><BloomMark size={52} /></div>
-          <h1>{business.name}</h1>
+          <div className="wm-name">{String(business.name || "").split(" ")[0]}</div>
+          {String(business.name || "").split(" ").length > 1 && <div className="wm-sub">{String(business.name).split(" ").slice(1).join(" ")}</div>}
+          <h1>Order flowers</h1>
           <p>Tell us what you&apos;re dreaming of — we&apos;ll confirm availability and pricing within the day.</p>
         </div>
 

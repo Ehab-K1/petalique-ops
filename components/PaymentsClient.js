@@ -1,8 +1,10 @@
 "use client";
 
+import { IconPlus } from "./icons";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { MoreMenu } from "./crm/kit";
 import { fmtDate, money, localDateISO } from "./ui";
 import { Modal, toast, toastUndo, CountUp, Tilt } from "./client";
 
@@ -224,7 +226,6 @@ export default function PaymentsClient({ payments, orders, invoices, monthTotal,
           <Tilt className="card stat">
             <div className="stat-value"><CountUp value={outstanding.s} money /></div>
             <div className="stat-label">Still outstanding ({outstanding.c} orders)</div>
-            <div className="stat-hint">See who owes →</div>
           </Tilt>
         </Link>
         <div className="card stat">
@@ -249,11 +250,11 @@ export default function PaymentsClient({ payments, orders, invoices, monthTotal,
           </svg>
           <input placeholder="Search payments…" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
+        <span style={{ marginLeft: "auto" }} />
+        <button className={"btn btn-sm" + (showForm ? " btn-ghost" : "")} onClick={() => { setShowForm(!showForm); setEditing(null); setForm(BLANK); }}>
+          {showForm ? "Close form" : <><IconPlus size={14} /> Record payment</>}
+        </button>
       </div>
-
-      <button className="btn btn-block" onClick={() => { setShowForm(!showForm); setEditing(null); setForm(BLANK); }} style={{ marginBottom: 14 }}>
-        {showForm ? "Close" : "+ Record payment"}
-      </button>
 
       {showForm && !editing && <div className="card" style={{ marginBottom: 14 }}>{formBody}</div>}
 
@@ -267,38 +268,46 @@ export default function PaymentsClient({ payments, orders, invoices, monthTotal,
         <div className="empty">No payments recorded yet. Every cash, e-transfer, or card payment belongs here.</div>
       )}
 
-      <div className="stack stagger">
-        {filtered.map((p) => (
-          <div className="card" key={p.id}>
-            <div className="row" style={{ borderBottom: "none", padding: 0 }}>
-              <div className="row-main">
-                <div className="row-title">
-                  {money(p.amount)}
-                  <span className="muted">
-                    {" · "}
-                    {p.customer_id
-                      ? <Link href={`/customers/${p.customer_id}`} className="link-green">{p.linked_customer || p.customer_name || p.order_customer}</Link>
-                      : (p.customer_name || p.order_customer || "Unlinked")}
-                  </span>
-                </div>
-                <div className="row-sub">
-                  {fmtDate(p.paid_date)} · {methodLabel(p.method)}
-                  {p.order_id ? <> · <Link href={`/orders/${p.order_id}`} className="link-green">order #{p.order_id}</Link></> : null}
-                  {p.invoice_number ? ` · ${p.invoice_number}` : ""}
-                  {p.reference ? ` · ref ${p.reference}` : ""}
-                </div>
-                {p.notes && <div className="row-sub">Note: {p.notes}</div>}
-              </div>
-              <div className="row-side">
-                <span className="pill pill-green">{methodLabel(p.method)}</span>
-                {p.order_id && <Link href={`/orders/${p.order_id}`} className="btn btn-ghost btn-sm">Order →</Link>}
-                <button className="btn btn-ghost btn-sm" onClick={() => startEdit(p)}>Edit</button>
-                <button className="btn-danger btn" onClick={() => removePayment(p)}>Delete</button>
-              </div>
-            </div>
+      {filtered.length > 0 && (
+        <div className="card" style={{ padding: "4px 10px" }}>
+          <div className="table-wrap">
+            <table className="dtable">
+              <thead>
+                <tr><th>Received</th><th>From</th><th>Method</th><th>For</th><th className="num">Amount</th><th /></tr>
+              </thead>
+              <tbody>
+                {filtered.map((p) => (
+                  <tr key={p.id}>
+                    <td>{fmtDate(p.paid_date)}</td>
+                    <td>
+                      {p.customer_id
+                        ? <Link href={`/customers/${p.customer_id}`} className="rowlink">{p.linked_customer || p.customer_name || p.order_customer}</Link>
+                        : (p.customer_name || p.order_customer || <span className="muted">Not linked</span>)}
+                      {p.notes && <div className="sub">{p.notes}</div>}
+                    </td>
+                    <td>
+                      {methodLabel(p.method)}
+                      {p.reference && <div className="sub">ref {p.reference}</div>}
+                    </td>
+                    <td>
+                      {p.order_id ? <Link href={`/orders/${p.order_id}`} className="link-green">Order {p.order_id}</Link> : null}
+                      {p.invoice_number && <div className="sub">{p.invoice_number}</div>}
+                      {!p.order_id && !p.invoice_number && <span className="muted">—</span>}
+                    </td>
+                    <td className="num"><span className="fig" style={{ fontSize: 17, color: "var(--ok)" }}>{money(p.amount)}</span></td>
+                    <td className="num">
+                      <MoreMenu label="More for this payment" items={[
+                        { label: "Edit payment", onClick: () => startEdit(p) },
+                        { label: "Delete payment", danger: true, onClick: () => removePayment(p) },
+                      ]} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-        ))}
-      </div>
+        </div>
+      )}
     </>
   );
 }

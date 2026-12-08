@@ -4,6 +4,33 @@ The operations system for Petalique Flora: a connected CRM, order pipeline, invo
 payments ledger, inventory, reporting, and a public order form — in one Next.js app.
 Runs on free tiers: **Vercel** (hosting) + **Neon** (Postgres).
 
+## Look and feel (v4.1) — and white-labelling
+
+The interface is a sheet of card stock resting on linen: a quiet rail on the left,
+one ivory working sheet, and objects (orders, deals, customers) placed on it.
+
+- **Type:** Instrument Sans for everything you read, type and count (tabular figures in
+  money columns); Bodoni Moda only draws the logo. Both are self-hosted via `@fontsource-variable`
+  — no Google Fonts request at runtime.
+- **Colour:** taken from the studio's own packaging — card ivory, bridal red, stem green,
+  marigold, rose. Every brand colour is a token in `app/theme.css`; nothing else hard-codes one.
+- **Progress** is drawn as beads on a thread (order status, deal stage, stem freshness).
+- **Home (“Today”)** opens with a plain-language summary of the day and the week's orders and
+  follow-ups as a timeline.
+- **Lists** are calm ledgers (invoices, payments, expenses, customers, stems) with secondary
+  actions in a "⋯" menu; orders are tickets grouped by delivery day.
+
+### Re-branding for another studio
+
+1. Colours and fonts: edit `app/theme.css`, or set `NEXT_PUBLIC_BRAND_COLOR=#1f4e5f` to derive the
+   ribbon colour and its tints automatically.
+2. Names: `NEXT_PUBLIC_BRAND_NAME` (wordmark), `NEXT_PUBLIC_BRAND_SUB` (the small line under it),
+   `NEXT_PUBLIC_BRAND_PRODUCT`, `NEXT_PUBLIC_BRAND_LINE` (sign-in page sentence).
+3. Sign-in photo: `NEXT_PUBLIC_BRAND_IMAGE=/brand/login.jpg` (file in `public/brand/`) or a full URL.
+   Without it the sign-in page shows the logo panel only.
+4. Browser icon: replace `app/icon.svg`.
+5. Invoices and the public order form use the business name saved in **Settings → Business**.
+
 ## What v4 adds — Sales CRM
 
 A sales layer on top of the operations app, sharing the same customers, orders,

@@ -84,7 +84,7 @@ export default function OpportunityDetail(props) {
         <div className="detail-actions">
           <button className="btn btn-ghost btn-sm" onClick={() => setEditing(true)}>Edit</button>
           {!opp.order_id && !closed && <button className="btn btn-sm" disabled={busy} onClick={() => setWin({ invoice: false })}>Mark won</button>}
-          {opp.order_id && <Link className="btn btn-ghost btn-sm" href={`/orders/${opp.order_id}`}>Order #{opp.order_id} →</Link>}
+          {opp.order_id && <Link className="btn btn-ghost btn-sm" href={`/orders/${opp.order_id}`}>Open order {opp.order_id}</Link>}
           {!closed && <button className="btn btn-ghost btn-sm" onClick={() => setLost({ reason: LOST_REASONS[0], note: "" })}>Mark lost</button>}
           <button className="btn-danger btn" onClick={remove}>Delete</button>
         </div>

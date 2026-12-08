@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Modal, Segmented, toast } from "../client";
-import { send, newKey, Opt, Field, PRIO_LABEL, fmtWhen, dateLabel, localToday, money0 } from "./kit";
+import { send, newKey, Opt, Field, PRIO_LABEL, fmtWhen, dateLabel, localToday, money0, MoreFilters, Who } from "./kit";
 import LogActivity from "./LogActivity";
 import { STAGES, INDUSTRIES, OCCASIONS, LEAD_SOURCES, PRIORITIES } from "@/lib/crm-constants";
 import { fmtDate } from "../ui";
@@ -95,6 +95,12 @@ export default function Pipeline({ pipeline, opps, users, probabilities, me, can
     monthly: openRows.reduce((s, o) => s + Number(o.monthly_value || 0), 0),
   };
 
+  function dealSub(o) {
+    return isB2B
+      ? [o.contact_name ? `${o.contact_name}${o.contact_title ? `, ${o.contact_title}` : ""}` : "No decision-maker yet", o.industry].filter(Boolean).join(" · ")
+      : [o.occasion, o.product_requested].filter(Boolean).join(" · ") || "Requirements not captured yet";
+  }
+
   function card(o) {
     const nf = o.next_follow_up ? String(o.next_follow_up).slice(0, 10) : "";
     const closed = ["closed_won", "closed_lost"].includes(o.stage);
@@ -130,34 +136,28 @@ export default function Pipeline({ pipeline, opps, users, probabilities, me, can
             </div>
           </>
         )}
-        <div className="deal-sub">
-          {isB2B
-            ? [o.contact_name ? `${o.contact_name}${o.contact_title ? `, ${o.contact_title}` : ""}` : "No decision-maker yet", o.industry].filter(Boolean).join(" · ")
-            : [o.occasion, o.product_requested].filter(Boolean).join(" · ") || "Requirements not captured yet"}
-        </div>
+        <div className="deal-sub" title={dealSub(o)}>{dealSub(o)}</div>
         <div className="deal-money">
-          <span><strong>{money0(o.value)}</strong>{Number(o.value) === 0 && !closed ? <span className="pill pill-amber" style={{ marginLeft: 5 }}>add value</span> : null}</span>
-          {isB2B && Number(o.monthly_value) > 0 && <span className="muted">{money0(o.monthly_value)}/mo</span>}
-          {!isB2B && o.required_date && <span className="muted">needed {fmtDate(o.required_date)}</span>}
+          <strong>{money0(o.value)}</strong>
+          {Number(o.value) === 0 && !closed && <span className="add-value">add value</span>}
+          {isB2B && Number(o.monthly_value) > 0 && <span className="muted" style={{ fontSize: 12 }}>{money0(o.monthly_value)}/mo</span>}
+          {!isB2B && o.required_date && <span className="muted" style={{ fontSize: 12 }}>for {fmtDate(o.required_date)}</span>}
+          <Who name={o.owner_name} me={o.owner_id === me.id} />
         </div>
-        <dl className="deal-meta">
-          <dt>Owner</dt><dd>{o.owner_name || "Unassigned"}</dd>
-          <dt>Last contact</dt><dd>{o.last_contact_at ? fmtWhen(o.last_contact_at) : "Never"}</dd>
-          {!isB2B && <><dt>Source</dt><dd>{o.lead_source || "—"}</dd></>}
-        </dl>
         {!closed && (
-          <div className={"deal-next" + (overdue ? " overdue" : "")}>
-            {noStep ? <strong>No next step scheduled</strong> : <>
+          <div className={"deal-next" + (overdue ? " overdue" : noStep ? " none" : "")}
+            title={noStep ? "No next step scheduled" : [nf ? dateLabel(nf, today) : "", o.next_action].filter(Boolean).join(" · ")}>
+            {noStep ? <strong>No next step yet</strong> : <>
               <strong>{nf ? dateLabel(nf, today) : "—"}</strong>{o.next_action ? ` · ${o.next_action}` : ""}
             </>}
           </div>
         )}
         <div className="deal-foot">
-          {o.priority === "hot" && <span className="pill pill-rust">Hot</span>}
+          <span className="touch">{o.last_contact_at ? `Last touch ${fmtWhen(o.last_contact_at)}` : "Not contacted yet"}{!isB2B && o.lead_source ? ` · ${o.lead_source}` : ""}</span>
           {o.status === "won" && <span className="pill pill-green">Won</span>}
           {o.status === "lost" && <span className="pill pill-gray">Lost{o.lost_reason ? ` · ${o.lost_reason}` : ""}</span>}
-          {o.cadence_status === "active" && <span className="pill pill-gold">Cadence</span>}
-          {o.cadence_status === "paused" && <span className="pill pill-gray">Cadence paused</span>}
+          {o.cadence_status === "active" && <span className="pill pill-gold" title="An outreach cadence is running">Cadence</span>}
+          {o.cadence_status === "paused" && <span className="pill pill-gray">Paused</span>}
           {o.order_id && <Link href={`/orders/${o.order_id}`} className="pill pill-green">Order #{o.order_id}</Link>}
           {o.consent_type === "unsubscribed" && <span className="pill pill-rust">Opted out</span>}
         </div>
@@ -178,9 +178,9 @@ export default function Pipeline({ pipeline, opps, users, probabilities, me, can
             onDrop={() => onDrop(s.key)}>
             <div className="pipe-head">
               <div className="pipe-head-top">{s.label}<span className="board-count">{cards.length}</span></div>
-              <div className="pipe-head-sum">{money0(val)} · {Number(probabilities?.[s.key] ?? s.prob)}%</div>
+              <div className="pipe-head-sum">{money0(val)} · {Number(probabilities?.[s.key] ?? s.prob)}% likely</div>
             </div>
-            {cards.length === 0 && <div className="board-empty">Drag deals here</div>}
+            {cards.length === 0 && <div className="board-empty">No deals here</div>}
             {cards.map(card)}
           </section>
         );
@@ -250,29 +250,32 @@ export default function Pipeline({ pipeline, opps, users, probabilities, me, can
           <option value="">All owners</option><option value={String(me.id)}>Mine</option><option value="none">Unassigned</option>
           <Opt pairs={users.filter((u) => u.id !== me.id).map((u) => [String(u.id), u.name])} />
         </select>
-        <select value={seg} onChange={(e) => setSeg(e.target.value)} aria-label={isB2B ? "Industry" : "Occasion"}>
-          <option value="">{isB2B ? "All industries" : "All occasions"}</option>
-          <Opt pairs={isB2B ? INDUSTRIES : OCCASIONS} />
-        </select>
-        <select value={source} onChange={(e) => setSource(e.target.value)} aria-label="Lead source">
-          <option value="">All sources</option><Opt pairs={LEAD_SOURCES} />
-        </select>
-        <select value={prio} onChange={(e) => setPrio(e.target.value)} aria-label="Priority">
-          <option value="">Any priority</option><Opt pairs={PRIORITIES} />
-        </select>
-        <select value={when} onChange={(e) => setWhen(e.target.value)} aria-label="Follow-up date">
-          <option value="">Any follow-up date</option><option value="overdue">Follow-up overdue</option>
-          <option value="today">Follow-up today</option><option value="week">Next 7 days</option><option value="none">No next step</option>
-        </select>
-        {layout === "table" && (
-          <select value={stageF} onChange={(e) => setStageF(e.target.value)} aria-label="Stage filter">
-            <option value="">All stages</option><Opt pairs={stages.map((s) => [s.key, s.label])} />
+        <MoreFilters count={[seg, source, prio, when, minVal, layout === "table" ? stageF : ""].filter(Boolean).length}
+          onClear={() => { setSeg(""); setSource(""); setPrio(""); setWhen(""); setMinVal(""); setStageF(""); }}>
+          <select value={when} onChange={(e) => setWhen(e.target.value)} aria-label="Follow-up date">
+            <option value="">Any follow-up date</option><option value="overdue">Follow-up overdue</option>
+            <option value="today">Follow-up today</option><option value="week">Next 7 days</option><option value="none">No next step</option>
           </select>
-        )}
-        <input type="number" min="0" placeholder="Min $" value={minVal} onChange={(e) => setMinVal(e.target.value)} style={{ width: 90 }} aria-label="Minimum value" />
-        <label className="check-row" style={{ margin: 0 }}>
+          <select value={seg} onChange={(e) => setSeg(e.target.value)} aria-label={isB2B ? "Industry" : "Occasion"}>
+            <option value="">{isB2B ? "All industries" : "All occasions"}</option>
+            <Opt pairs={isB2B ? INDUSTRIES : OCCASIONS} />
+          </select>
+          <select value={source} onChange={(e) => setSource(e.target.value)} aria-label="Lead source">
+            <option value="">All sources</option><Opt pairs={LEAD_SOURCES} />
+          </select>
+          <select value={prio} onChange={(e) => setPrio(e.target.value)} aria-label="Priority">
+            <option value="">Any priority</option><Opt pairs={PRIORITIES} />
+          </select>
+          {layout === "table" && (
+            <select value={stageF} onChange={(e) => setStageF(e.target.value)} aria-label="Stage filter">
+              <option value="">All stages</option><Opt pairs={stages.map((s) => [s.key, s.label])} />
+            </select>
+          )}
+          <input type="number" min="0" placeholder="Min value $" value={minVal} onChange={(e) => setMinVal(e.target.value)} style={{ width: 120 }} aria-label="Minimum value" />
+        </MoreFilters>
+        <label className="switch-row">
           <input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} />
-          <span>Show closed (90 days)</span>
+          Show closed (90 days)
         </label>
       </div>
 

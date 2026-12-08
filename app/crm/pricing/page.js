@@ -32,9 +32,9 @@ export default async function PricingPage({ searchParams }) {
   return (
     <>
       <Nav user={user} />
-      <div className="page" style={{ maxWidth: 1200 }}>
+      <div className="page">
         <div className="page-title">Pricing &amp; profitability</div>
-        <div className="page-sub">Price retail, event, corporate and wholesale work with eyes open: what it costs to make, what you keep, and the price that hits your target margin.</div>
+        <div className="page-sub">What it costs to make, what you keep, and the price that hits your target margin.</div>
         <Pricing opp={plain(opp || null)} calcs={plain(calcs)} agreements={plain(agreements)} accounts={plain(accounts)}
           opps={plain(opps)} catalog={plain(catalog)} quotes={plain(quotes)} pos={plain(pos)}
           settings={{ target: Number(crm.target_margin_pct), warn: Number(crm.margin_warning_pct) }}

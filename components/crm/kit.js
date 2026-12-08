@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useState } from "react";
 import { toast } from "../client";
+import { IconFilter, IconMore } from "../icons";
 
 /* Small shared building blocks for the Sales CRM screens. */
 
@@ -122,4 +124,67 @@ export function localToday() {
 export function money0(n) {
   const v = Number(n || 0);
   return "$" + v.toLocaleString("en-CA", { maximumFractionDigits: 0 });
+}
+
+/* "Filters" button that folds the less-used filters away. It starts open when a
+   filter is already set, and the badge keeps counting them while it is folded. */
+export function MoreFilters({ count = 0, onClear, children }) {
+  const [shown, setOpen] = useState(count > 0);
+  return (
+    <>
+      <button type="button" className={"btn btn-ghost btn-sm filter-toggle" + (shown ? " on" : "")}
+        aria-expanded={shown} onClick={() => setOpen(!shown)}>
+        <IconFilter size={14} /> Filters{count > 0 && <span className="filter-count">{count}</span>}
+      </button>
+      {shown && (
+        <div className="filter-panel">
+          {children}
+          {count > 0 && onClear && <button type="button" className="link-btn" onClick={() => { onClear(); setOpen(false); }}>Clear filters</button>}
+        </div>
+      )}
+    </>
+  );
+}
+
+/* Small overflow menu for secondary actions. The panel is positioned against the
+   window, so it is never clipped by a scrolling table or board. */
+export function MoreMenu({ items, label = "More actions", ghost = true }) {
+  const [pos, setPos] = useState(null);
+  const list = items.filter(Boolean);
+  if (!list.length) return null;
+  function toggle(e) {
+    if (pos) { setPos(null); return; }
+    const r = e.currentTarget.getBoundingClientRect();
+    const below = window.innerHeight - r.bottom > 260;
+    setPos({ right: Math.max(8, window.innerWidth - r.right), ...(below ? { top: r.bottom + 6 } : { bottom: window.innerHeight - r.top + 6 }) });
+  }
+  const close = () => setPos(null);
+  return (
+    <span className="more-wrap">
+      <button type="button" className={ghost ? "icon-btn more-btn" : "btn btn-ghost btn-sm"} aria-label={label} title={label}
+        aria-haspopup="menu" aria-expanded={!!pos} onClick={toggle}>
+        <IconMore size={16} />
+      </button>
+      {pos && (
+        <>
+          <div className="menu-overlay" onMouseDown={close} onWheel={close} />
+          <div className="menu-panel" role="menu" style={{ position: "fixed", ...pos, left: "auto" }}
+            onKeyDown={(e) => { if (e.key === "Escape") close(); }}>
+            {list.map((it) => it.href
+              ? (it.external
+                  ? <a key={it.label} href={it.href} target="_blank" rel="noreferrer" className="menu-item" role="menuitem" onClick={close}>{it.label}</a>
+                  : <Link key={it.label} href={it.href} className="menu-item" role="menuitem" onClick={close}>{it.label}</Link>)
+              : <button key={it.label} type="button" className={"menu-item" + (it.danger ? " danger" : "")} role="menuitem" onClick={() => { close(); it.onClick(); }}>{it.label}</button>)}
+          </div>
+        </>
+      )}
+    </span>
+  );
+}
+
+/* Owner initials — a compact stand-in for "Owner: Name" on cards. */
+export function Who({ name, me }) {
+  if (!name) return <span className="owner-dot none" title="Unassigned">–</span>;
+  const ini = String(name).split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
+  return <span className={"owner-dot" + (me ? " me" : "")} title={`Owner: ${name}`}>{ini}</span>;
 }

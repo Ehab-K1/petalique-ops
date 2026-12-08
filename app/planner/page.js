@@ -79,8 +79,7 @@ export default async function PlannerPage() {
       <div className="page">
         <div className="page-title">Weekly planner</div>
         <div className="page-sub">
-          Suggested buy quantities from your last 4 weeks of real usage, plus a 10 percent buffer, minus what is already on hand.
-          The longer you log intake and usage, the sharper this gets.
+          What to buy: four weeks of real usage, plus 10%, minus what is already on hand.
         </div>
 
         <div className="card" style={{ marginBottom: 16 }}>

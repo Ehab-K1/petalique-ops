@@ -69,7 +69,7 @@ export default async function PaymentsPage() {
       <div className="page">
         <div className="page-title">Payments</div>
         <div className="page-sub">
-          Every dollar in. Link a payment to an order or invoice and their statuses update themselves — everywhere.
+          Every dollar in. Link a payment and its order and invoice update themselves.
         </div>
         <PaymentsClient
           payments={plain(payments)}

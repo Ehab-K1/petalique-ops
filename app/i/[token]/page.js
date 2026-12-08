@@ -59,9 +59,9 @@ export default async function PublicInvoicePage({ params }) {
 
       <div className="doc">
         <div className="doc-brand-center">
-          <div className="mark"><BloomMark size={40} /></div>
-          <div className="name">{business.name}</div>
-          {business.tagline && <div className="tag">{business.tagline}</div>}
+          <div className="name">{String(business.name || "").split(" ")[0]}</div>
+          {String(business.name || "").split(" ").length > 1 && <div className="tag">{String(business.name).split(" ").slice(1).join(" ")}</div>}
+          {business.tagline && <div className="doc-tagline">{business.tagline}</div>}
           <div className="contact">{[business.email, business.phone].filter(Boolean).join(" | ")}</div>
           {business.address && <div className="contact">{business.address}</div>}
         </div>

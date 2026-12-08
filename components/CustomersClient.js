@@ -1,10 +1,12 @@
 "use client";
 
+import { IconPlus } from "./icons";
 import { CATEGORY_LABEL, CUSTOMER_CATEGORIES } from "@/lib/crm-constants";
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { MoreMenu } from "./crm/kit";
 import { fmtDate, money } from "./ui";
 import { Modal, toast, toastUndo } from "./client";
 
@@ -159,11 +161,11 @@ export default function CustomersClient({ customers }) {
             {CUSTOMER_CATEGORIES.map(([v, l]) => <option key={v} value={`cat:${v}`}>{l}</option>)}
           </optgroup>
         </select>
+        <span style={{ marginLeft: "auto" }} />
+        <button className={"btn btn-sm" + (showForm ? " btn-ghost" : "")} onClick={() => { setShowForm(!showForm); setEditing(null); setForm(BLANK); }}>
+          {showForm ? "Close form" : <><IconPlus size={14} /> Add customer</>}
+        </button>
       </div>
-
-      <button className="btn btn-block" onClick={() => { setShowForm(!showForm); setEditing(null); setForm(BLANK); }} style={{ marginBottom: 14 }}>
-        {showForm ? "Close" : "+ Add customer"}
-      </button>
 
       {showForm && !editing && (
         <div className="card" style={{ marginBottom: 14 }}>{formBody}</div>
@@ -176,50 +178,62 @@ export default function CustomersClient({ customers }) {
       )}
 
       {list.length === 0 && !showForm && (
-        <div className="empty">No customers here yet. Every planner, venue, and repeat buyer belongs on this list.</div>
+        <div className="empty">No customers match. Every planner, venue and repeat buyer belongs here — add the first one.</div>
       )}
 
-      <div className="stack stagger">
-        {list.map((c) => (
-          <div className="card row-link" key={c.id}
-            onClick={(e) => {
-              if (e.target.closest("select,button,a,input,label")) return;
-              router.push(`/customers/${c.id}`);
-            }}>
-            <div className="row" style={{ borderBottom: "none", padding: 0 }}>
-              <div className="row-main">
-                <div className="row-title">
-                  <Link href={`/customers/${c.id}`} className="link-green">{c.name}</Link>
-                  {c.company ? <span className="muted"> · {c.company}</span> : null}
-                  {c.category && <span className="pill pill-gold" style={{ marginLeft: 6 }}>{CATEGORY_LABEL[c.category] || c.category}</span>}
-                  {c.consent_type === "unsubscribed" && <span className="pill pill-rust" style={{ marginLeft: 6 }}>Do not market</span>}
-                </div>
-                <div className="row-sub">
-                  {[c.phone, c.email].filter(Boolean).join(" · ") || "No contact info"}
-                </div>
-                <div className="row-sub">
-                  {c.order_count > 0
-                    ? `${c.order_count} order${c.order_count === 1 ? "" : "s"} · ${money(c.lifetime)} lifetime · last ${fmtDate(c.last_order)}`
-                    : "No orders yet"}
-                </div>
-                {c.notes && <div className="row-sub">Note: {c.notes}</div>}
-              </div>
-              <div className="row-side">
-                <select
-                  className="inline-select"
-                  value={c.type}
-                  onChange={(e) => api("PATCH", { id: c.id, type: e.target.value }, "Type updated")}
-                >
-                  {TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-                </select>
-                <Link href={`/customers/${c.id}`} className="btn btn-ghost btn-sm">Open →</Link>
-                <button className="btn btn-ghost btn-sm" onClick={() => startEdit(c)}>Edit</button>
-                <button className="btn-danger btn" onClick={() => removeCustomer(c)}>Delete</button>
-              </div>
-            </div>
+      {list.length > 0 && (
+        <div className="card" style={{ padding: "4px 10px" }}>
+          <div className="table-wrap">
+            <table className="dtable">
+              <thead>
+                <tr><th>Customer</th><th>Contact</th><th className="num">Orders</th><th className="num">Lifetime</th><th>Last order</th><th>Type</th><th /></tr>
+              </thead>
+              <tbody>
+                {list.map((c) => (
+                  <tr key={c.id} className="row-link" onClick={(e) => {
+                    if (e.target.closest("select,button,a,input,label")) return;
+                    router.push(`/customers/${c.id}`);
+                  }}>
+                    <td>
+                      <span className="cust-name">
+                        <span className="monogram" aria-hidden="true">{(c.name || "?").trim().charAt(0).toUpperCase()}</span>
+                        <span>
+                          <Link href={`/customers/${c.id}`} className="rowlink">{c.name}</Link>
+                          <span className="sub" style={{ display: "block" }}>
+                            {c.company || ""}
+                            {c.category && <span className="pill pill-gold" style={{ marginLeft: c.company ? 6 : 0, padding: "1px 8px" }}>{CATEGORY_LABEL[c.category] || c.category}</span>}
+                            {c.consent_type === "unsubscribed" && <span className="pill pill-rust" style={{ marginLeft: 6, padding: "1px 8px" }}>Do not market</span>}
+                          </span>
+                        </span>
+                      </span>
+                    </td>
+                    <td>
+                      {c.phone || <span className="muted">No phone</span>}
+                      {c.email && <div className="sub">{c.email}</div>}
+                    </td>
+                    <td className="num">{c.order_count || 0}</td>
+                    <td className="num"><span className="fig" style={{ fontSize: 16 }}>{money(c.lifetime)}</span></td>
+                    <td>{c.order_count > 0 ? fmtDate(c.last_order) : <span className="muted">none yet</span>}</td>
+                    <td>
+                      <select className="inline-select quiet" aria-label={`Type for ${c.name}`} value={c.type}
+                        onChange={(e) => api("PATCH", { id: c.id, type: e.target.value }, "Type updated")}>
+                        {TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                      </select>
+                    </td>
+                    <td className="num">
+                      <MoreMenu label={`More for ${c.name}`} items={[
+                        { label: "Open customer", href: `/customers/${c.id}` },
+                        { label: "Edit details", onClick: () => startEdit(c) },
+                        { label: "Delete customer", danger: true, onClick: () => removeCustomer(c) },
+                      ]} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-        ))}
-      </div>
+        </div>
+      )}
     </>
   );
 }

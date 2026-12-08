@@ -47,8 +47,7 @@ export default async function ExpensesPage() {
       <div className="page">
         <div className="page-title">Expenses</div>
         <div className="page-sub">
-          Every dollar going out — flowers, materials, services, legal, payroll. Log purchases here
-          (inventory intakes track stems, this page tracks the money) so your profit numbers stay honest.
+          Every dollar going out, so the profit numbers stay honest.
         </div>
         <ExpensesClient
           expenses={plain(expenses)}

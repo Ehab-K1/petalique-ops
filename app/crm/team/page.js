@@ -40,7 +40,7 @@ export default async function TeamPage({ searchParams }) {
   return (
     <>
       <Nav user={user} />
-      <div className="page" style={{ maxWidth: 1300 }}>
+      <div className="page">
         <div className="page-title">{manager ? "Team performance & targets" : "My performance"}</div>
         <div className="page-sub">{range.label} — activity and results against {goalPeriod} targets.</div>
         <SalesSubNav canTeam={manager} />

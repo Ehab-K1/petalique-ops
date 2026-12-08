@@ -27,7 +27,7 @@ export default async function InventoryPage() {
       <div className="page">
         <div className="page-title">Inventory</div>
         <div className="page-sub">
-          Log every intake, watch freshness, and assign stems to orders so nothing is sold twice or forgotten.
+          Log intake, watch freshness, and assign stems to orders.
         </div>
         <InventoryClient batches={plain(batches)} openOrders={plain(openOrders)} />
       </div>

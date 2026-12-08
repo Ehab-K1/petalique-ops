@@ -43,7 +43,7 @@ export default async function POPage({ params }) {
   return (
     <>
       <Nav user={user} />
-      <div className="page" style={{ maxWidth: 1180 }}>
+      <div className="page">
         <PODetail po={plain(po)} totals={plain(poTotals(po))} order={plain(order[0] || null)}
           invoice={plain(invoice[0] ? { ...invoice[0], total: invoiceTotals(invoice[0]).total } : null)}
           payments={plain(payments)} children={plain(children)} sameDay={plain(sameDay[0])} stock={plain(stock)}

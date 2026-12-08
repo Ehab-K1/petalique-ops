@@ -376,3 +376,37 @@ export const IconList = (p) => (
     <path d="M3 6h.01M3 12h.01M3 18h.01" />
   </I>
 );
+
+export const IconChevronRight = (p) => (
+  <I {...p}>
+    <path d="M9 6l6 6-6 6" />
+  </I>
+);
+
+export const IconChevronDown = (p) => (
+  <I {...p}>
+    <path d="M6 9l6 6 6-6" />
+  </I>
+);
+
+export const IconFilter = (p) => (
+  <I {...p}>
+    <path d="M4 6h16M7 12h10M10 18h4" />
+  </I>
+);
+
+export const IconMore = (p) => (
+  <I {...p}>
+    <circle cx="5" cy="12" r="1" fill="currentColor" stroke="none" />
+    <circle cx="12" cy="12" r="1" fill="currentColor" stroke="none" />
+    <circle cx="19" cy="12" r="1" fill="currentColor" stroke="none" />
+  </I>
+);
+
+export const IconArchive = (p) => (
+  <I {...p}>
+    <rect x="3" y="4" width="18" height="4" rx="1" />
+    <path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8" />
+    <path d="M10 12h4" />
+  </I>
+);

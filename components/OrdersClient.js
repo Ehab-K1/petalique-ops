@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { fmtDate, money, StatusPill, localDateISO } from "./ui";
 import { Modal, Segmented, CopyButton, toast, toastUndo } from "./client";
-import { IconLink } from "./icons";
+import { IconLink, IconTrash, IconPlus } from "./icons";
 import OrderForm, { blankOrder, orderToForm } from "./OrderForm";
 
 const DELIVERY_STATUSES = [
@@ -189,9 +189,9 @@ export default function OrdersClient({ orders, customers, users }) {
     return (
       <div className="card">
         <div className="cal-head">
-          <button className="btn btn-ghost btn-sm" onClick={() => setCalBase(calM === 0 ? [calY - 1, 11] : [calY, calM - 1])}>← Prev</button>
+          <button className="btn btn-ghost btn-sm" onClick={() => setCalBase(calM === 0 ? [calY - 1, 11] : [calY, calM - 1])}>Previous</button>
           <div className="cal-month">{monthLabel}</div>
-          <button className="btn btn-ghost btn-sm" onClick={() => setCalBase(calM === 11 ? [calY + 1, 0] : [calY, calM + 1])}>Next →</button>
+          <button className="btn btn-ghost btn-sm" onClick={() => setCalBase(calM === 11 ? [calY + 1, 0] : [calY, calM + 1])}>Next</button>
         </div>
         <div className="cal-grid">
           {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => <div className="cal-dow" key={d}>{d}</div>)}
@@ -222,80 +222,123 @@ export default function OrdersClient({ orders, customers, users }) {
   })();
 
   /* ---------------- list view ---------------- */
-  const list = (
-    <div className="stack stagger">
-      {filtered.map((o) => {
-        const d = String(o.delivery_date).slice(0, 10);
-        const done = ["delivered", "picked_up", "cancelled"].includes(o.status);
-        const isOverdue = d < today && !done;
-        const isPickup = (o.fulfillment_type || "delivery") === "pickup";
-        const statuses = isPickup ? PICKUP_STATUSES : DELIVERY_STATUSES;
-        return (
-          <div className="card row-link" key={o.id} style={done ? { opacity: 0.65 } : undefined}
-            onClick={(e) => {
-              if (e.target.closest("select,button,a,input,label")) return;
-              router.push(`/orders/${o.id}`);
-            }}>
-            <div className="row" style={{ borderBottom: "none", padding: 0 }}>
-              <div className="row-main">
-                <div className="row-title">
-                  <Link href={`/orders/${o.id}`} className="link-green">#{o.id}</Link>
-                  {" "}
-                  {o.customer_id
-                    ? <Link href={`/customers/${o.customer_id}`} style={{ fontWeight: 600 }}>{o.customer_name}</Link>
-                    : o.customer_name}
-                  {Number(o.total) > 0 && <span className="muted"> · {money(o.total)}</span>}
-                  {o.source === "webform" && <span className="pill pill-gold" style={{ marginLeft: 6 }}>Web form</span>}
-                </div>
-                <div className="row-sub">
-                  {fmtDate(o.delivery_date)}
-                  {o.delivery_time ? ` at ${o.delivery_time}` : ""}
-                  {o.phone ? ` · ${o.phone}` : ""}
-                  {o.occasion ? ` · ${o.occasion}` : ""}
-                  {o.assigned_name ? ` · sold by ${o.assigned_name}` : ""}
-                </div>
-                {!isPickup && o.address && <div className="row-sub">{o.address}</div>}
-                {o.items_desc && <div className="row-sub" style={{ color: "var(--ink)" }}>{o.items_desc}</div>}
-                {o.notes && <div className="row-sub">Note: {o.notes}</div>}
-              </div>
-              <div className="row-side">
-                <span className={"pill " + (isPickup ? "pill-green" : "pill-wine")}>
-                  {isPickup ? "Pickup" : "Delivery"}
-                </span>
-                {isOverdue && <span className="pill pill-rust pill-pulse">Overdue</span>}
-                {d === today && !done && <span className="pill pill-amber">Today</span>}
-                <StatusPill status={o.status} />
-              </div>
-            </div>
+  /* list view: orders strung by day, each one a ticket with a torn-off stub */
+  const dayGroups = useMemo(() => {
+    const groups = [];
+    for (const o of filtered) {
+      const d = String(o.delivery_date).slice(0, 10);
+      const done = ["delivered", "picked_up", "cancelled"].includes(o.status);
+      const key = (done ? "done:" : "open:") + d;
+      let g = groups[groups.length - 1];
+      if (!g || g.key !== key) { g = { key, d, done, orders: [] }; groups.push(g); }
+      g.orders.push(o);
+    }
+    return groups;
+  }, [filtered]);
 
-            <div className="row-side" style={{ marginTop: 10, justifyContent: "flex-start" }}>
-              <select
-                className="inline-select"
-                value={o.status}
-                onChange={(e) => api("PATCH", { id: o.id, status: e.target.value }, "Status updated")}
-              >
-                {statuses.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-              </select>
-              <select
-                className="inline-select"
-                value={o.payment_status}
-                onChange={(e) => api("PATCH", { id: o.id, payment_status: e.target.value }, "Payment status updated")}
-              >
-                {PAYMENTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-              </select>
-              <select
-                className="inline-select"
-                value={o.assigned_user_id || ""}
-                onChange={(e) => api("PATCH", { id: o.id, assigned_user_id: e.target.value || null }, "Assignment updated")}
-              >
-                <option value="">Unassigned</option>
-                {users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-              </select>
-              <Link href={`/orders/${o.id}`} className="btn btn-ghost btn-sm">Open →</Link>
-              <button className="btn btn-ghost btn-sm" onClick={() => setEditing(o)}>Edit</button>
-              <button className="btn-danger btn" onClick={() => removeOrder(o)}>Delete</button>
+  function dayTitle(d) {
+    const tomorrow = localDateISO(1);
+    if (d === today) return "Today";
+    if (d === tomorrow) return "Tomorrow";
+    const dt = new Date(d + "T12:00:00");
+    const diff = Math.round((dt - new Date(today + "T12:00:00")) / 86400000);
+    if (diff > 1 && diff < 7) return dt.toLocaleDateString("en-CA", { weekday: "long" });
+    return dt.toLocaleDateString("en-CA", { weekday: "short", month: "short", day: "numeric", year: dt.getFullYear() !== new Date().getFullYear() ? "numeric" : undefined });
+  }
+
+  const list = (
+    <div>
+      {dayGroups.map((g, gi) => {
+        const late = !g.done && g.d < today;
+        const total = g.orders.reduce((t, o) => t + (Number(o.total) || 0), 0);
+        const firstDone = g.done && (gi === 0 || !dayGroups[gi - 1].done);
+        return (
+          <section className="day-group" key={g.key}>
+            {firstDone && <div className="strip-label" style={{ marginTop: 10 }}>Finished and cancelled</div>}
+            <div className={"day-head" + (late ? " is-late" : g.d === today && !g.done ? " is-today" : "")}>
+              <span className="day-name">{late ? `Past due · ${dayTitle(g.d)}` : dayTitle(g.d)}</span>
+              <span className="day-meta">
+                {new Date(g.d + "T12:00:00").toLocaleDateString("en-CA", { month: "long", day: "numeric" })}
+                {", "}{g.orders.length} order{g.orders.length === 1 ? "" : "s"}
+              </span>
+              {total > 0 && <span className="day-total">{money(total)}</span>}
             </div>
-          </div>
+            <div className="tickets">
+              {g.orders.map((o) => {
+                const done = ["delivered", "picked_up", "cancelled"].includes(o.status);
+                const isPickup = (o.fulfillment_type || "delivery") === "pickup";
+                const statuses = isPickup ? PICKUP_STATUSES : DELIVERY_STATUSES;
+                return (
+                  <article className={"ticket" + (done ? " is-done" : "")} key={o.id}
+                    onClick={(e) => {
+                      if (e.target.closest("select,button,a,input,label")) return;
+                      router.push(`/orders/${o.id}`);
+                    }}>
+                    <div className="ticket-stub">
+                      {o.delivery_time
+                        ? <span className="ticket-time">{o.delivery_time}</span>
+                        : <span className="ticket-time none">any time</span>}
+                      <span className={"ticket-kind" + (isPickup ? " pickup" : "")}>{isPickup ? "Pickup" : "Delivery"}</span>
+                      <Link href={`/orders/${o.id}`} className="ticket-no">No. {o.id}</Link>
+                    </div>
+                    <div className="ticket-body">
+                      <div className="ticket-top">
+                        <div className="ticket-who">
+                          <div className="ticket-name">
+                            {o.customer_id
+                              ? <Link href={`/customers/${o.customer_id}`}>{o.customer_name}</Link>
+                              : o.customer_name}
+                            {o.source === "webform" && o.status === "pending" && <span className="pill pill-gold" style={{ marginLeft: 8, verticalAlign: 2 }}>New request</span>}
+                          </div>
+                          {o.items_desc && <div className="ticket-items">{o.items_desc}</div>}
+                          <div className="ticket-meta">
+                            {!isPickup && o.address && <span>{o.address}</span>}
+                            {o.phone && <span>{o.phone}</span>}
+                            {o.occasion && <span>{o.occasion}</span>}
+                            {o.notes && <span>Note: {o.notes}</span>}
+                          </div>
+                        </div>
+                        <div className="ticket-figs">
+                          {Number(o.total) > 0 && <span className="ticket-amt">{money(o.total)}</span>}
+                          <StatusPill status={o.status} />
+                          {o.payment_status !== "paid" && o.status !== "cancelled" && (
+                            <span className={"pill " + (o.payment_status === "partial" || o.payment_status === "deposit" ? "pill-gold" : "pill-gray")}>
+                              {PAYMENTS.find(([v]) => v === o.payment_status)?.[1] || o.payment_status}
+                            </span>
+                          )}
+                          {o.payment_status === "paid" && <span className="pill pill-green">Paid</span>}
+                        </div>
+                      </div>
+                      <div className="order-actions">
+                        <span className="lbl">Status</span>
+                        <select className="inline-select quiet" aria-label={`Status of order #${o.id}`} value={o.status}
+                          onChange={(e) => api("PATCH", { id: o.id, status: e.target.value }, "Status updated")}>
+                          {statuses.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                        </select>
+                        <span className="lbl">Payment</span>
+                        <select className="inline-select quiet" aria-label={`Payment status of order #${o.id}`} value={o.payment_status}
+                          onChange={(e) => api("PATCH", { id: o.id, payment_status: e.target.value }, "Payment status updated")}>
+                          {PAYMENTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                        </select>
+                        <span className="lbl">Sold by</span>
+                        <select className="inline-select quiet" aria-label={`Who sold order #${o.id}`} value={o.assigned_user_id || ""}
+                          onChange={(e) => api("PATCH", { id: o.id, assigned_user_id: e.target.value || null }, "Assignment updated")}>
+                          <option value="">Unassigned</option>
+                          {users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+                        </select>
+                        <span className="spacer" />
+                        <button className="btn btn-ghost btn-sm" onClick={() => setEditing(o)}>Edit</button>
+                        <button className="icon-btn danger" onClick={() => removeOrder(o)}
+                          title={`Delete order #${o.id}`} aria-label={`Delete order #${o.id}`}>
+                          <IconTrash size={14} />
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </section>
         );
       })}
     </div>
@@ -303,12 +346,6 @@ export default function OrdersClient({ orders, customers, users }) {
 
   return (
     <>
-      <div className="share-box" style={{ marginBottom: 14 }}>
-        <span className="share-icn"><IconLink size={14} /></span>
-        <code>{origin}/order</code>
-        <CopyButton text={`${origin}/order`} label="Copy order form link" small />
-      </div>
-
       <div className="toolbar">
         <div className="search">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -333,11 +370,15 @@ export default function OrdersClient({ orders, customers, users }) {
           <option value="delivery">Delivery only</option>
           <option value="pickup">Pickup only</option>
         </select>
+        <span style={{ marginLeft: "auto" }} />
+        <span className="order-form-link" title={`${origin}/order`}>
+          <IconLink size={13} />
+          <CopyButton text={`${origin}/order`} label="Copy order form link" small />
+        </span>
+        <button className={"btn btn-sm" + (showForm ? " btn-ghost" : "")} onClick={() => { setShowForm(!showForm); setEditing(null); }}>
+          {showForm ? "Close form" : <><IconPlus size={14} /> New order</>}
+        </button>
       </div>
-
-      <button className="btn btn-block" onClick={() => { setShowForm(!showForm); setEditing(null); }} style={{ marginBottom: 14 }}>
-        {showForm ? "Close" : "+ New order"}
-      </button>
 
       {showForm && !editing && (
         <div className="card" style={{ marginBottom: 14 }}>
@@ -363,7 +404,7 @@ export default function OrdersClient({ orders, customers, users }) {
       )}
 
       {filtered.length === 0 && !showForm && (
-        <div className="empty">No orders match. Adjust the filters or add a new one.</div>
+        <div className="empty">No orders match these filters. Try “All orders”, or add a new one.</div>
       )}
 
       {layout === "list" && list}

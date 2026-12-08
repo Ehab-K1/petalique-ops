@@ -6,7 +6,9 @@ import { useRouter } from "next/navigation";
 /*
  * Keeps every open page in step with the database.
  *  - polls /api/sync (a single tiny query) every 5s while the tab is visible,
- *    slowing to 30s after 3 idle minutes and stopping while hidden;
+ *    slowing to 30s after 3 idle minutes and pausing after 10 (so an iPad left
+ *    on the order board doesn't keep the database awake all night) — any tap,
+ *    key or returning to the tab resumes instantly;
  *  - when anything changed, re-renders the page's server data in place
  *    (router.refresh keeps form state, scroll and open panels);
  *  - when this tab saves something, other open tabs are told instantly via
@@ -18,7 +20,7 @@ export default function LiveSync() {
   const last = useRef(null);
   const pending = useRef(false);
   const lastInput = useRef(Date.now());
-  const [state, setState] = useState("live"); // live | idle | offline
+  const [state, setState] = useState("live"); // live | idle | paused | offline
 
   useEffect(() => {
     let timer;
@@ -59,8 +61,9 @@ export default function LiveSync() {
     function schedule() {
       clearTimeout(timer);
       if (stopped) return;
-      const idle = Date.now() - lastInput.current > 180000;
-      timer = setTimeout(async () => { await check(); schedule(); }, idle ? 30000 : 5000);
+      const quiet = Date.now() - lastInput.current;
+      if (quiet > 600000) { setState("paused"); return; } // resumes on input / focus
+      timer = setTimeout(async () => { await check(); schedule(); }, quiet > 180000 ? 30000 : 5000);
     }
 
     function poke() { check(); schedule(); }
@@ -69,7 +72,7 @@ export default function LiveSync() {
       lastInput.current = Date.now();
       if (wasIdle) poke();
     }
-    function onVisible() { if (!document.hidden) poke(); }
+    function onVisible() { if (!document.hidden) { lastInput.current = Date.now(); poke(); } }
 
     // Tell other tabs as soon as this tab writes anything.
     if (!window.__pfFetchPatched) {
@@ -122,9 +125,10 @@ export default function LiveSync() {
   return (
     <span className={"live-dot live-" + state}
       title={state === "live" ? "Live — updates from your team appear automatically"
-        : state === "idle" ? "Live (checking less often while idle)" : "Offline — reconnecting…"}>
+        : state === "idle" ? "Live (checking less often while idle)"
+        : state === "paused" ? "Paused while idle — click anywhere to catch up" : "Offline — reconnecting…"}>
       <span className="live-dot-core" />
-      <span className="live-dot-label">{state === "offline" ? "Offline" : "Live"}</span>
+      <span className="live-dot-label">{state === "offline" ? "Offline" : state === "paused" ? "Paused" : "Live"}</span>
     </span>
   );
 }

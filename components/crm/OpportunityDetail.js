@@ -45,8 +45,8 @@ export default function OpportunityDetail(props) {
       ? (d.created ? `Won — order #${d.orderId} created${d.invoiceNumber ? ` + ${d.invoiceNumber}` : ""}` : `Won — order #${d.orderId}`)
       : `Moved to ${stageLabel(opp.pipeline, key)}`);
   }
-  async function convert(createInvoice) {
-    await patch({ convert: true, create_invoice: createInvoice, idempotency_key: newKey() },
+  async function convert(createInvoice, markWon = true) {
+    await patch({ convert: true, create_invoice: createInvoice, mark_won: markWon, idempotency_key: newKey() },
       (d) => d.created ? `Order #${d.orderId} created${d.invoiceNumber ? ` with ${d.invoiceNumber}` : ""}` : `Linked to order #${d.orderId}${d.invoiceNumber ? ` · ${d.invoiceNumber}` : ""}`);
   }
   async function remove() {
@@ -233,7 +233,7 @@ export default function OpportunityDetail(props) {
             ))}
             <div className="quick-actions" style={{ marginTop: 10 }}>
               {!opp.order_id && <button className="btn btn-sm" disabled={busy} onClick={() => convert(false)}>{acceptedQuote ? `Convert ${acceptedQuote.number} to order` : "Create order"}</button>}
-              {!invoices.length && <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => convert(true)}>{opp.order_id ? "Create invoice" : "Create order + invoice"}</button>}
+              {!invoices.length && <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => convert(true, !opp.order_id)}>{opp.order_id ? "Create invoice" : "Create order + invoice"}</button>}
             </div>
             <div className="field-hint">Pipeline value is a projection. Money only counts once it is an order, an invoice and a payment.</div>
           </div>

@@ -5,12 +5,14 @@ import { can, ownerScope } from "@/lib/permissions";
 import { loadUsers, plain } from "@/lib/crm-queries";
 import { poTotals } from "@/lib/pricing";
 import Contracts from "@/components/crm/Contracts";
+import { todayISO } from "@/lib/dates";
 
 export const dynamic = "force-dynamic";
 
 export default async function ContractsPage() {
   const user = await requireUser();
   const sql = await db();
+  const __today = todayISO(); // studio-local date (the database clock is UTC)
   const crm = await getCrmSettings(sql);
   const scope = ownerScope(user, crm);
   const [contracts, pos, accounts, opps, users, business, agreements] = await Promise.all([
@@ -28,7 +30,7 @@ export default async function ContractsPage() {
         AND (${scope}::int IS NULL OR owner_id = ${scope}::int OR owner_id IS NULL) ORDER BY name`,
     sql`SELECT id, title, account_id FROM opportunities WHERE deleted_at IS NULL AND pipeline = 'b2b' AND status IN ('open','won') ORDER BY updated_at DESC LIMIT 300`,
     loadUsers(sql), getBusiness(sql),
-    sql`SELECT account_id, product, unit_price, discount_pct, min_qty FROM pricing_agreements WHERE deleted_at IS NULL AND (valid_to IS NULL OR valid_to >= CURRENT_DATE)`,
+    sql`SELECT account_id, product, unit_price, discount_pct, min_qty FROM pricing_agreements WHERE deleted_at IS NULL AND (valid_to IS NULL OR valid_to >= ${__today}::date)`,
   ]);
   const posWithTotals = pos.map((p) => ({ ...p, totals: poTotals(p) }));
   return (

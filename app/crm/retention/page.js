@@ -12,6 +12,7 @@ export const dynamic = "force-dynamic";
 export default async function RetentionPage() {
   const user = await requireUser();
   const sql = await db();
+  const __today = todayISO(); // studio-local date (the database clock is UTC)
   const crm = await getCrmSettings(sql);
   const today = todayISO();
   // one row per customer with order history + consent state (CASL: implied consent
@@ -30,8 +31,8 @@ export default async function RetentionPage() {
            CASE
              WHEN COALESCE(c.consent_type,'none') = 'unsubscribed' THEN 'opted_out'
              WHEN c.consent_type = 'express' THEN 'ok'
-             WHEN o.last_d >= CURRENT_DATE - interval '2 years' THEN 'ok'
-             WHEN c.consent_type = 'implied' AND c.consent_date >= CURRENT_DATE - interval '6 months' THEN 'ok'
+             WHEN o.last_d >= ${__today}::date - interval '2 years' THEN 'ok'
+             WHEN c.consent_type = 'implied' AND c.consent_date >= ${__today}::date - interval '6 months' THEN 'ok'
              ELSE 'expired'
            END AS consent_state,
            (SELECT COUNT(*)::int FROM opportunities op WHERE op.customer_id = c.id AND op.status = 'open' AND op.deleted_at IS NULL) AS open_deals

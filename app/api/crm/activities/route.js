@@ -3,6 +3,7 @@ import { canTouch } from "@/lib/permissions";
 import { afterActivity, refreshNextFollowUp } from "@/lib/crm";
 import { ACTIVITY_TYPES, OUTCOMES, ACTIVITY_LABEL } from "@/lib/crm-constants";
 import { logActivity } from "@/lib/activity";
+import { todayISO } from "@/lib/dates";
 
 /*
  * Log a call / message / meeting. Optionally completes the task it came from
@@ -55,7 +56,7 @@ export const POST = route(async ({ user, sql, crm, body: b }) => {
     if (kinds.length) {
       await sql`UPDATE tasks SET status = 'done', completed_at = now(), updated_at = now()
         WHERE id = (SELECT id FROM tasks WHERE status = 'open' AND deleted_at IS NULL AND type = ANY(${kinds}::text[])
-                      AND due_date <= CURRENT_DATE + 1
+                      AND due_date <= ${todayISO()}::date + 1
                       AND ((${oppId}::int IS NOT NULL AND opportunity_id = ${oppId}::int)
                         OR (${oppId}::int IS NULL AND ${contactId}::int IS NOT NULL AND contact_id = ${contactId}::int)
                         OR (${oppId}::int IS NULL AND ${contactId}::int IS NULL AND account_id = ${accountId}::int))

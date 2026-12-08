@@ -1,13 +1,14 @@
 import { NextResponse } from "next/server";
-import { route, fail, int } from "@/lib/api";
+import { route, fail, int, assertOwnerChange } from "@/lib/api";
 import { canTouch, can } from "@/lib/permissions";
 import { cleanAccount, cleanContact, cleanOpportunity, createOpportunity } from "@/lib/crm-records";
 import { findDuplicates, matchCustomer } from "@/lib/crm";
 import { logActivity } from "@/lib/activity";
 
 /* Business accounts (B2B). Optional inline decision-maker + pipeline deal. */
-export const POST = route(async ({ user, sql, body: b }) => {
+export const POST = route(async ({ user, sql, crm, body: b }) => {
   const a = cleanAccount(b);
+  assertOwnerChange(user, crm, user.id, a.owner_id, can);
   const c = b.contact?.name ? cleanContact({ ...b.contact, kind: "b2b" }, "b2b") : null;
   if (!b.force) {
     const dupes = await findDuplicates(sql, { company: a.name, website: a.website, email: c?.email, phone: c?.phone, name: c?.name });
@@ -70,7 +71,7 @@ export const PATCH = route(async ({ user, sql, crm, body: b }) => {
     return { ok: true };
   }
   if (b.owner_id !== undefined && !b.edit) {
-    if (!can(user, "crm.reassign", crm) && Number(b.owner_id) !== user.id) fail(403, "Only a manager can reassign to someone else.");
+    assertOwnerChange(user, crm, acct.owner_id, int(b.owner_id), can);
     await sql`UPDATE accounts SET owner_id = ${int(b.owner_id)}, updated_at = now() WHERE id = ${id}`;
     if (b.cascade) await sql`UPDATE opportunities SET owner_id = ${int(b.owner_id)} WHERE account_id = ${id} AND status = 'open'`;
     await logActivity(sql, user, "assigned", "account", id, `assigned ${acct.name}`);
@@ -78,6 +79,7 @@ export const PATCH = route(async ({ user, sql, crm, body: b }) => {
   }
   if (b.edit) {
     const a = cleanAccount({ ...acct, ...b });
+    assertOwnerChange(user, crm, acct.owner_id, a.owner_id, can);
     await sql`UPDATE accounts SET name = ${a.name}, industry = ${a.industry}, website = ${a.website}, address = ${a.address},
       city = ${a.city}, locations_count = ${a.locations_count}, phone = ${a.phone}, email = ${a.email}, linkedin = ${a.linkedin},
       instagram = ${a.instagram}, existing_supplier = ${a.existing_supplier}, purchase_frequency = ${a.purchase_frequency},

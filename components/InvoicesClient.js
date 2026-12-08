@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { fmtDate, money } from "./ui";
+import { fmtDate, money, localDateISO } from "./ui";
 import { Modal, Segmented, CopyButton, toast, toastUndo } from "./client";
 
 const KIND_LABEL = { invoice: "Invoice", quote: "Quotation" };
@@ -21,9 +21,19 @@ function blankForm(defaultTax) {
     order_id: "", opportunity_id: "",
     items: [{ section: "", name: "", detail: "", qty: 1, price: "" }],
     tax_rate: defaultTax, discount: 0,
-    issue_date: new Date().toISOString().slice(0, 10),
+    issue_date: localDateISO(),
     due_date: "", event_date: "", deposit_pct: "", notes: "",
   };
+}
+
+// A quote past its "valid until" date reads as expired (derived, never written back)
+function shownStatus(inv) {
+  if (inv.kind === "quote" && ["draft", "sent"].includes(inv.status) && inv.due_date) {
+    const d = new Date();
+    const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    if (String(inv.due_date).slice(0, 10) < today) return "expired";
+  }
+  return inv.status;
 }
 
 // backward-compat: older invoices were saved with {desc, qty, price} only
@@ -51,7 +61,7 @@ export default function InvoicesClient({ prefill, invoices, customers, orders, d
   const [editing, setEditing] = useState(null);
   const [paying, setPaying] = useState(null); // invoice being paid
   const [form, setForm] = useState(blankForm(defaultTax));
-  const [payForm, setPayForm] = useState({ amount: "", method: "e_transfer", paid_date: new Date().toISOString().slice(0, 10), reference: "" });
+  const [payForm, setPayForm] = useState({ amount: "", method: "e_transfer", paid_date: localDateISO(), reference: "" });
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [kindFilter, setKindFilter] = useState("all");
@@ -207,7 +217,7 @@ export default function InvoicesClient({ prefill, invoices, customers, orders, d
     setPayForm({
       amount: balance > 0 ? balance.toFixed(2) : "",
       method: "e_transfer",
-      paid_date: new Date().toISOString().slice(0, 10),
+      paid_date: localDateISO(),
       reference: "",
     });
   }
@@ -478,7 +488,7 @@ export default function InvoicesClient({ prefill, invoices, customers, orders, d
                   )}
                 </div>
                 <div className="row-side">
-                  <span className={"pill " + (STATUS_STYLE[inv.status] || "pill-gray")}>{inv.status}</span>
+                  <span className={"pill " + (STATUS_STYLE[shownStatus(inv)] || "pill-gray")}>{shownStatus(inv)}</span>
                 </div>
               </div>
               <div className="row-side" style={{ marginTop: 10, justifyContent: "flex-start" }}>

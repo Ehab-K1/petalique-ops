@@ -15,6 +15,8 @@ if (/vercel\.app|petalique/i.test(BASE) && !process.env.I_KNOW_THIS_IS_NOT_PROD)
   process.exit(1);
 }
 const tag = Date.now().toString(36);
+// unique 7-digit phone numbers per run, so duplicate detection doesn't (correctly) flag a re-run
+const phone = () => `905-${String(200 + Math.floor(Math.random() * 700))}-${String(Math.floor(Math.random() * 10000)).padStart(4, "0")}`;
 let passed = 0;
 
 async function session(email, password) {
@@ -38,7 +40,7 @@ const admin = await session(process.env.ADMIN_EMAIL || "owner@petalique.com", pr
 
 let acct, b2c, opp;
 await check("B2B prospect is created with a deal and a first task", async () => {
-  const r = await admin("POST", "/api/crm/accounts", { name: `E2E Hotel ${tag}`, industry: "Hotel", est_monthly_budget: 900, contact: { name: `Dana ${tag}`, email: `dana-${tag}@example.com`, phone: "905-555-" + tag.slice(-4).replace(/\D/g, "1").padEnd(4, "1") } });
+  const r = await admin("POST", "/api/crm/accounts", { name: `E2E Hotel ${tag}`, industry: "Hotel", est_monthly_budget: 900, contact: { name: `Dana ${tag}`, email: `dana-${tag}@example.com`, phone: phone() } });
   assert.equal(r.status, 200, JSON.stringify(r.data));
   acct = r.data;
   assert.ok(acct.opportunity_id);
@@ -74,7 +76,7 @@ await check("conversion is idempotent: same key twice and a fresh key → one or
 });
 
 await check("public form: the same submission twice creates one order and one B2C deal", async () => {
-  const body = { customer_name: `E2E Walk ${tag}`, phone: "416-555-" + String(Date.now()).slice(-4), delivery_date: "2027-02-13", products: ["Bouquet"], quantity: "1", preferred_contact: "WhatsApp", fulfillment_type: "pickup", occasion: "Valentine's Day", submission_key: `sub-${tag}` };
+  const body = { customer_name: `E2E Walk ${tag}`, phone: phone(), delivery_date: "2027-02-13", products: ["Bouquet"], quantity: "1", preferred_contact: "WhatsApp", fulfillment_type: "pickup", occasion: "Valentine's Day", submission_key: `sub-${tag}` };
   const send = () => fetch(`${BASE}/api/public/orders`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).then((r) => r.json());
   const [x, y] = await Promise.all([send(), send()]);
   assert.ok(x.ok && y.ok);
@@ -127,7 +129,7 @@ await check("staff permissions are enforced on the server", async () => {
   const price = await staff("POST", "/api/crm/pricing", { agreement: true, account_id: acct.id, product: "x", unit_price: 1 });
   assert.equal(price.status, 403);
   // their own lead works
-  const mine = await staff("POST", "/api/crm/contacts", { name: `Staff lead ${tag}`, phone: "647-555-0" + String(Date.now()).slice(-3) });
+  const mine = await staff("POST", "/api/crm/contacts", { name: `Staff lead ${tag}`, phone: phone() });
   assert.equal(mine.status, 200, JSON.stringify(mine.data));
 });
 

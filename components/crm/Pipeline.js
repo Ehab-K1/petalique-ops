@@ -119,7 +119,8 @@ export default function Pipeline({ pipeline, opps, users, probabilities, me, can
         {menu === o.id && (
           <>
             <div className="menu-overlay" onMouseDown={() => setMenu(null)} />
-            <div className="menu-panel deal-menu" role="menu">
+            <div className="menu-panel deal-menu" role="menu" onKeyDown={(e) => { if (e.key === "Escape") setMenu(null); }}
+              ref={(el) => el?.querySelector("a,button")?.focus()}>
               <Link className="menu-item" role="menuitem" href={`/crm/opportunities/${o.id}`}>Open deal</Link>
               <button className="menu-item" role="menuitem" onClick={() => { setMenu(null); setLogFor(o); }}>Log activity</button>
               <div className="bell-head" style={{ padding: "6px 10px 2px" }}>Move to</div>

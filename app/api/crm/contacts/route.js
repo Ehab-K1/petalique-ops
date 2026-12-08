@@ -1,13 +1,15 @@
 import { NextResponse } from "next/server";
-import { route, fail, int } from "@/lib/api";
-import { canTouch } from "@/lib/permissions";
+import { route, fail, int, assertOwnerChange } from "@/lib/api";
+import { canTouch, can } from "@/lib/permissions";
 import { cleanContact, cleanOpportunity, createOpportunity } from "@/lib/crm-records";
 import { findDuplicates, matchCustomer, stopCadence } from "@/lib/crm";
 import { logActivity } from "@/lib/activity";
+import { todayISO } from "@/lib/dates";
 
 /* People: B2C leads, and B2B decision-makers attached to an account. */
 export const POST = route(async ({ user, sql, crm, body: b }) => {
   const c = cleanContact(b, b.account_id ? "b2b" : "b2c");
+  assertOwnerChange(user, crm, user.id, c.owner_id, can);
   if (c.account_id) {
     const [acct] = await sql`SELECT * FROM accounts WHERE id = ${c.account_id} AND deleted_at IS NULL`;
     if (!acct || !canTouch(user, crm, acct)) fail(404, "Account not found.");
@@ -65,20 +67,22 @@ export const PATCH = route(async ({ user, sql, crm, body: b }) => {
   }
   if (b.opt_out) {
     // CASL: honour an unsubscribe immediately — stop every automated sequence
-    await sql`UPDATE contacts SET consent_type = 'unsubscribed', consent_date = CURRENT_DATE,
-      consent_note = ${"Opted out " + new Date().toISOString().slice(0, 10)}, updated_at = now() WHERE id = ${id}`;
-    if (ct.customer_id) await sql`UPDATE customers SET consent_type = 'unsubscribed', consent_date = CURRENT_DATE WHERE id = ${ct.customer_id}`;
+    await sql`UPDATE contacts SET consent_type = 'unsubscribed', consent_date = ${todayISO()}::date,
+      consent_note = ${"Opted out " + todayISO()}, updated_at = now() WHERE id = ${id}`;
+    if (ct.customer_id) await sql`UPDATE customers SET consent_type = 'unsubscribed', consent_date = ${todayISO()}::date WHERE id = ${ct.customer_id}`;
     const opps = await sql`SELECT id FROM opportunities WHERE contact_id = ${id}`;
     for (const o of opps) await stopCadence(sql, o.id, "cancelled", "Contact opted out");
     await logActivity(sql, user, "opt_out", "contact", id, `recorded opt-out for ${ct.name}`);
     return { ok: true };
   }
   if (b.owner_id !== undefined && !b.edit) {
+    assertOwnerChange(user, crm, ct.owner_id, int(b.owner_id), can);
     await sql`UPDATE contacts SET owner_id = ${int(b.owner_id)}, updated_at = now() WHERE id = ${id}`;
     return { ok: true };
   }
   if (b.edit) {
     const c = cleanContact({ ...ct, ...b }, ct.kind);
+    assertOwnerChange(user, crm, ct.owner_id, c.owner_id, can);
     if (c.is_primary && ct.account_id) await sql`UPDATE contacts SET is_primary = false WHERE account_id = ${ct.account_id} AND id <> ${id}`;
     await sql`UPDATE contacts SET name = ${c.name}, title = ${c.title}, email = ${c.email}, phone = ${c.phone},
       linkedin = ${c.linkedin}, instagram = ${c.instagram}, preferred_channel = ${c.preferred_channel},

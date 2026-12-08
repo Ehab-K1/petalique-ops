@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { FreshMeter, fmtDate, money } from "./ui";
+import { FreshMeter, fmtDate, money, localDateISO } from "./ui";
 import { Modal, toast } from "./client";
 
 const VARIETIES = [
@@ -12,7 +12,7 @@ const VARIETIES = [
 
 const BLANK = {
   variety: "", quantity: "", unit_cost: "",
-  intake_date: new Date().toISOString().slice(0, 10), source: "",
+  intake_date: localDateISO(), source: "",
 };
 
 export default function InventoryClient({ batches, openOrders }) {

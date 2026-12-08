@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
 import { logActivity } from "@/lib/activity";
+import { todayISO } from "@/lib/dates";
 
 function clean(b) {
   return {
@@ -9,7 +10,7 @@ function clean(b) {
     description: String(b.description || "").trim(),
     vendor: String(b.vendor || "").trim(),
     amount: Number(b.amount) || 0,
-    expense_date: b.expense_date || new Date().toISOString().slice(0, 10),
+    expense_date: b.expense_date || todayISO(),
     method: String(b.method || "").trim(),
     recurring: Boolean(b.recurring),
     notes: String(b.notes || "").trim(),

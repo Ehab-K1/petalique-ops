@@ -12,7 +12,8 @@ export async function send(url, method, body, { quiet = false } = {}) {
       method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}),
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok && !quiet && res.status !== 409) toast(data.error || "Something went wrong", "err");
+    // 409 with a duplicates list is handled by the form itself; other 409s ("already in progress") are shown
+    if (!res.ok && !quiet && !(res.status === 409 && data.duplicates)) toast(data.error || "Something went wrong", "err");
     return { ok: res.ok, status: res.status, data };
   } catch {
     if (!quiet) toast("Connection problem — check your internet and try again", "err");
@@ -101,7 +102,7 @@ export function fmtWhen(ts) {
 export function dateLabel(iso, today) {
   if (!iso) return "—";
   const s = String(iso).slice(0, 10);
-  const t = today || new Date().toISOString().slice(0, 10);
+  const t = today || localToday();
   if (s === t) return "Today";
   const d = new Date(s + "T00:00:00");
   const tt = new Date(t + "T00:00:00");

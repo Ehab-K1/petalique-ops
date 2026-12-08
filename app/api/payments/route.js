@@ -4,6 +4,7 @@ import { getSessionUser } from "@/lib/auth";
 import { logActivity } from "@/lib/activity";
 import { syncOrderPayment, syncInvoicePayment, paymentCustomerId } from "@/lib/sync";
 import { syncOppFromOrder } from "@/lib/crm";
+import { todayISO } from "@/lib/dates";
 
 /* After any payment change, re-derive the status of everything it touches —
  * invoice → order → the sales deal (a deposit confirms a B2C booking). */
@@ -40,7 +41,7 @@ export async function POST(request) {
             ${String(b.customer_name || "").trim()},
             ${amount},
             ${b.method || "cash"},
-            ${b.paid_date || new Date().toISOString().slice(0, 10)},
+            ${b.paid_date || todayISO()},
             ${String(b.reference || "").trim()},
             ${String(b.notes || "").trim()})
     RETURNING id`;
@@ -72,7 +73,7 @@ export async function PATCH(request) {
   await sql`UPDATE payments SET
     amount = ${Number(b.amount) || 0},
     method = ${b.method || "cash"},
-    paid_date = ${b.paid_date || new Date().toISOString().slice(0, 10)},
+    paid_date = ${b.paid_date || todayISO()},
     customer_name = ${String(b.customer_name || "").trim()},
     customer_id = ${customerId},
     order_id = ${orderId},

@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
 import { getCrmSettings } from "@/lib/db";
 import { ownerScope } from "@/lib/permissions";
+import { shortDate } from "@/lib/dates";
 
 /* Global search across the whole system — powers the ⌘K command palette. */
 export async function GET(request) {
@@ -59,7 +60,7 @@ export async function GET(request) {
         sub: `${o.pipeline.toUpperCase()} deal · ${o.stage.replace(/_/g, " ")} · $${Number(o.value).toFixed(0)}` })),
       ...accts.map((a) => ({ type: "account", id: a.id, href: `/crm/accounts/${a.id}`, title: a.name, sub: [a.industry, a.city].filter(Boolean).join(" · ") || "Business" })),
       ...people.map((c) => ({ type: "lead", id: c.id, href: `/crm/contacts/${c.id}`, title: c.name, sub: [c.title, c.phone, c.email].filter(Boolean).join(" · ") || (c.kind === "b2b" ? "Contact" : "Lead") })),
-      ...tasks.map((t) => ({ type: "task", id: t.id, href: t.opportunity_id ? `/crm/opportunities/${t.opportunity_id}` : "/crm/tasks", title: t.title, sub: `Task · due ${String(t.due_date).slice(0, 10)}` })),
+      ...tasks.map((t) => ({ type: "task", id: t.id, href: t.opportunity_id ? `/crm/opportunities/${t.opportunity_id}` : "/crm/tasks", title: t.title, sub: `Task · due ${shortDate(t.due_date)}` })),
     ];
   }
 
@@ -72,7 +73,7 @@ export async function GET(request) {
     ...orders.map((o) => ({
       type: "order", id: o.id, href: `/orders/${o.id}`,
       title: `Order #${o.id} — ${o.customer_name}`,
-      sub: `${String(o.delivery_date).slice(0, 10)} · ${o.status}${Number(o.total) > 0 ? ` · $${Number(o.total).toFixed(2)}` : ""}`,
+      sub: `${shortDate(o.delivery_date)} · ${o.status}${Number(o.total) > 0 ? ` · $${Number(o.total).toFixed(2)}` : ""}`,
     })),
     ...invoices.map((i) => ({
       type: "invoice", id: i.id, href: `/invoices?open=${i.id}`,
@@ -82,7 +83,7 @@ export async function GET(request) {
     ...payments.map((p) => ({
       type: "payment", id: p.id, href: p.order_id ? `/orders/${p.order_id}` : "/payments",
       title: `$${Number(p.amount).toFixed(2)} — ${p.customer_name || "payment"}`,
-      sub: `${String(p.paid_date).slice(0, 10)} · ${p.method}`,
+      sub: `${shortDate(p.paid_date)} · ${p.method}`,
     })),
   ];
   return NextResponse.json({ results });

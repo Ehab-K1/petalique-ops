@@ -4,6 +4,7 @@ import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { StatusPill, FreshMeter, fmtDate, money, RevExpChart, Donut, Leaderboard } from "@/components/ui";
 import { CountUp, Tilt } from "@/components/client";
+import { todayISO } from "@/lib/dates";
 
 export const dynamic = "force-dynamic";
 
@@ -51,6 +52,7 @@ const ENTITY_HREF = {
 export default async function Dashboard() {
   const user = await requireUser();
   const sql = await db();
+  const __today = todayISO(); // studio-local date (the database clock is UTC)
 
   const upcoming = await sql`
     SELECT o.*, u.name AS assigned_name FROM orders o
@@ -61,15 +63,15 @@ export default async function Dashboard() {
 
   const overdue = await sql`
     SELECT COUNT(*)::int AS c FROM orders
-    WHERE deleted_at IS NULL AND delivery_date < CURRENT_DATE AND status NOT IN ('delivered','picked_up','cancelled')`;
+    WHERE deleted_at IS NULL AND delivery_date < ${__today}::date AND status NOT IN ('delivered','picked_up','cancelled')`;
 
   const dueToday = await sql`
     SELECT COUNT(*)::int AS c FROM orders
-    WHERE deleted_at IS NULL AND delivery_date = CURRENT_DATE AND status NOT IN ('delivered','picked_up','cancelled')`;
+    WHERE deleted_at IS NULL AND delivery_date = ${__today}::date AND status NOT IN ('delivered','picked_up','cancelled')`;
 
   const aging = await sql`
     SELECT COUNT(*)::int AS c FROM inventory_batches
-    WHERE status = 'available' AND intake_date <= CURRENT_DATE - 7`;
+    WHERE status = 'available' AND intake_date <= ${__today}::date - 7`;
 
   const newInquiries = await sql`
     SELECT COUNT(*)::int AS c FROM orders
@@ -78,19 +80,19 @@ export default async function Dashboard() {
   const thisMonth = await sql`
     SELECT COALESCE(SUM(total),0)::numeric AS rev, COUNT(*)::int AS c
     FROM orders
-    WHERE deleted_at IS NULL AND status IN ('delivered','picked_up') AND delivery_date >= date_trunc('month', CURRENT_DATE)`;
+    WHERE deleted_at IS NULL AND status IN ('delivered','picked_up') AND delivery_date >= date_trunc('month', ${__today}::date)`;
 
   const lastMonth = await sql`
     SELECT COALESCE(SUM(total),0)::numeric AS rev, COUNT(*)::int AS c
     FROM orders
     WHERE deleted_at IS NULL AND status IN ('delivered','picked_up')
-      AND delivery_date >= date_trunc('month', CURRENT_DATE) - INTERVAL '1 month'
-      AND delivery_date < date_trunc('month', CURRENT_DATE)`;
+      AND delivery_date >= date_trunc('month', ${__today}::date) - INTERVAL '1 month'
+      AND delivery_date < date_trunc('month', ${__today}::date)`;
 
   const thisYear = await sql`
     SELECT COALESCE(SUM(total),0)::numeric AS rev, COUNT(*)::int AS c
     FROM orders
-    WHERE deleted_at IS NULL AND status IN ('delivered','picked_up') AND delivery_date >= date_trunc('year', CURRENT_DATE)`;
+    WHERE deleted_at IS NULL AND status IN ('delivered','picked_up') AND delivery_date >= date_trunc('year', ${__today}::date)`;
 
   const unpaid = await sql`
     SELECT COALESCE(SUM(total),0)::numeric AS rev, COUNT(*)::int AS c
@@ -102,35 +104,35 @@ export default async function Dashboard() {
            SUM(total)::numeric AS rev
     FROM orders
     WHERE deleted_at IS NULL AND status IN ('delivered','picked_up')
-      AND delivery_date >= date_trunc('month', CURRENT_DATE) - INTERVAL '11 months'
+      AND delivery_date >= date_trunc('month', ${__today}::date) - INTERVAL '11 months'
     GROUP BY 1 ORDER BY 1`;
 
   const monthlyExp = await sql`
     SELECT to_char(date_trunc('month', expense_date), 'YYYY-MM') AS m,
            SUM(amount)::numeric AS s
     FROM expenses
-    WHERE deleted_at IS NULL AND expense_date >= date_trunc('month', CURRENT_DATE) - INTERVAL '11 months'
+    WHERE deleted_at IS NULL AND expense_date >= date_trunc('month', ${__today}::date) - INTERVAL '11 months'
     GROUP BY 1 ORDER BY 1`;
 
   const expThisMonth = await sql`
     SELECT COALESCE(SUM(amount),0)::numeric AS s FROM expenses
-    WHERE deleted_at IS NULL AND expense_date >= date_trunc('month', CURRENT_DATE)`;
+    WHERE deleted_at IS NULL AND expense_date >= date_trunc('month', ${__today}::date)`;
 
   const expLastMonth = await sql`
     SELECT COALESCE(SUM(amount),0)::numeric AS s FROM expenses
-    WHERE deleted_at IS NULL AND expense_date >= date_trunc('month', CURRENT_DATE) - INTERVAL '1 month'
-      AND expense_date < date_trunc('month', CURRENT_DATE)`;
+    WHERE deleted_at IS NULL AND expense_date >= date_trunc('month', ${__today}::date) - INTERVAL '1 month'
+      AND expense_date < date_trunc('month', ${__today}::date)`;
 
   const expThisYear = await sql`
     SELECT COALESCE(SUM(amount),0)::numeric AS s FROM expenses
-    WHERE deleted_at IS NULL AND expense_date >= date_trunc('year', CURRENT_DATE)`;
+    WHERE deleted_at IS NULL AND expense_date >= date_trunc('year', ${__today}::date)`;
 
   const team = await sql`
     SELECT u.name, COALESCE(SUM(o.total),0)::numeric AS rev, COUNT(o.id)::int AS c
     FROM users u
     LEFT JOIN orders o ON o.assigned_user_id = u.id
       AND o.status <> 'cancelled' AND o.deleted_at IS NULL
-      AND o.delivery_date >= date_trunc('month', CURRENT_DATE)
+      AND o.delivery_date >= date_trunc('month', ${__today}::date)
     GROUP BY u.id, u.name
     ORDER BY rev DESC
     LIMIT 6`;
@@ -138,7 +140,7 @@ export default async function Dashboard() {
   const fulfillment = await sql`
     SELECT fulfillment_type, COUNT(*)::int AS c
     FROM orders
-    WHERE deleted_at IS NULL AND status <> 'cancelled' AND delivery_date >= date_trunc('month', CURRENT_DATE)
+    WHERE deleted_at IS NULL AND status <> 'cancelled' AND delivery_date >= date_trunc('month', ${__today}::date)
     GROUP BY fulfillment_type`;
 
   const topCustomers = await sql`
@@ -190,17 +192,17 @@ export default async function Dashboard() {
   let sales = null;
   if (globalThis.__pfSchemaReady4) {
     const [s] = await sql`SELECT
-        (SELECT COUNT(*)::int FROM tasks WHERE deleted_at IS NULL AND status = 'open' AND due_date <= CURRENT_DATE
+        (SELECT COUNT(*)::int FROM tasks WHERE deleted_at IS NULL AND status = 'open' AND due_date <= ${__today}::date
            AND (assignee_id = ${user.id} OR assignee_id IS NULL)) AS my_tasks,
         (SELECT COUNT(*)::int FROM opportunities WHERE deleted_at IS NULL AND status = 'open') AS open_deals,
         (SELECT COALESCE(SUM(value),0) FROM opportunities WHERE deleted_at IS NULL AND status = 'open')::numeric AS open_value,
         (SELECT COALESCE(SUM(value),0) FROM opportunities WHERE deleted_at IS NULL AND status = 'won'
-           AND won_at >= date_trunc('month', CURRENT_DATE))::numeric AS won_month,
+           AND won_at >= date_trunc('month', ${__today}::date))::numeric AS won_month,
         (SELECT COUNT(*)::int FROM opportunities WHERE deleted_at IS NULL AND status = 'open' AND stage IN ('new_inquiry','new_prospect')) AS new_leads`;
     sales = s;
   }
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = __today;
   const hasAlerts = overdue[0].c > 0 || dueToday[0].c > 0 || aging[0].c > 0;
   const avgOrder = thisMonth[0].c > 0 ? Number(thisMonth[0].rev) / thisMonth[0].c : 0;
 

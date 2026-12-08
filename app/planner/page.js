@@ -4,19 +4,21 @@ import { db } from "@/lib/db";
 import { money } from "@/components/ui";
 import { CountUp, Tilt } from "@/components/client";
 import Link from "next/link";
+import { todayISO } from "@/lib/dates";
 
 export const dynamic = "force-dynamic";
 
 export default async function PlannerPage() {
   const user = await requireUser();
   const sql = await db();
+  const __today = todayISO(); // studio-local date (the database clock is UTC)
 
   const rows = await sql`
     SELECT
       variety,
       COALESCE(SUM(CASE WHEN status = 'available' THEN quantity ELSE 0 END), 0)::int AS on_hand,
       COALESCE(SUM(CASE WHEN status = 'reserved' THEN quantity ELSE 0 END), 0)::int AS reserved,
-      COALESCE(SUM(CASE WHEN intake_date >= CURRENT_DATE - 28 THEN initial_quantity - quantity ELSE 0 END), 0)::int AS consumed_28d,
+      COALESCE(SUM(CASE WHEN intake_date >= ${__today}::date - 28 THEN initial_quantity - quantity ELSE 0 END), 0)::int AS consumed_28d,
       AVG(unit_cost) FILTER (WHERE unit_cost IS NOT NULL) AS avg_cost
     FROM inventory_batches
     GROUP BY variety
@@ -27,7 +29,7 @@ export default async function PlannerPage() {
       COALESCE(SUM(CASE WHEN status = 'waste' THEN quantity * COALESCE(unit_cost, 0) ELSE 0 END), 0)::numeric AS waste_value,
       COALESCE(SUM(CASE WHEN status = 'waste' THEN quantity ELSE 0 END), 0)::int AS waste_stems
     FROM inventory_batches
-    WHERE intake_date >= CURRENT_DATE - 28`;
+    WHERE intake_date >= ${__today}::date - 28`;
 
   const plan = rows.map((r) => {
     const weekly = Math.ceil(Number(r.consumed_28d) / 4);
@@ -50,15 +52,15 @@ export default async function PlannerPage() {
             COALESCE(o.title, c.name, a.name) AS related
           FROM tasks t LEFT JOIN users u ON u.id = t.assignee_id
           LEFT JOIN opportunities o ON o.id = t.opportunity_id LEFT JOIN contacts c ON c.id = t.contact_id LEFT JOIN accounts a ON a.id = t.account_id
-          WHERE t.deleted_at IS NULL AND t.status = 'open' AND t.due_date BETWEEN CURRENT_DATE AND CURRENT_DATE + 6
+          WHERE t.deleted_at IS NULL AND t.status = 'open' AND t.due_date BETWEEN ${__today}::date AND ${__today}::date + 6
             AND t.type IN ('meeting','contract_renewal','delivery','proposal_follow_up','quote_follow_up','occasion')
           ORDER BY t.due_date, t.due_time`,
       sql`SELECT id, customer_name, delivery_date, delivery_time, fulfillment_type FROM orders
           WHERE deleted_at IS NULL AND status NOT IN ('delivered','picked_up','cancelled')
-            AND delivery_date BETWEEN CURRENT_DATE AND CURRENT_DATE + 6 ORDER BY delivery_date, delivery_time`,
+            AND delivery_date BETWEEN ${__today}::date AND ${__today}::date + 6 ORDER BY delivery_date, delivery_time`,
       sql`SELECT p.id, p.po_number, p.fulfilment_date, a.name FROM purchase_orders p JOIN accounts a ON a.id = p.account_id
           WHERE p.deleted_at IS NULL AND p.status IN ('review','approved','in_production') AND p.order_id IS NULL
-            AND p.fulfilment_date BETWEEN CURRENT_DATE AND CURRENT_DATE + 6`,
+            AND p.fulfilment_date BETWEEN ${__today}::date AND ${__today}::date + 6`,
     ]);
     const iso = (d) => (d instanceof Date ? d.toISOString().slice(0, 10) : String(d).slice(0, 10));
     agenda = [

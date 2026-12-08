@@ -25,7 +25,7 @@ function plus(iso, n) {
 
 export default function Tasks({ tasks, targets, users, me, canAssign }) {
   const today = localToday();
-  const [who, setWho] = useState(String(me.id));
+  const [who, setWho] = useState("mine");
   const [bucket, setBucket] = useState("");
   const [layout, setLayout] = useState("list");
   const [creating, setCreating] = useState(false);
@@ -39,11 +39,13 @@ export default function Tasks({ tasks, targets, users, me, canAssign }) {
     if (b && BUCKETS.some(([k]) => k === b)) setBucket(b);
   }, []);
 
-  const list = useMemo(() => tasks.filter((t) => {
-    if (who === "none" ? t.assignee_id : who && String(t.assignee_id) !== who) return false;
-    if (bucket && !BUCKETS.find(([k]) => k === bucket)[2](t)) return false;
-    return true;
-  }), [tasks, who, bucket]);
+  // "Mine" includes unassigned work (e.g. a fresh web inquiry) so nothing falls through the cracks
+  const whoList = useMemo(() => tasks.filter((t) => {
+    if (who === "none") return !t.assignee_id;
+    if (who === "mine") return !t.assignee_id || t.assignee_id === me.id;
+    return !who || String(t.assignee_id) === who;
+  }), [tasks, who, me.id]);
+  const list = useMemo(() => (bucket ? whoList.filter(BUCKETS.find(([k]) => k === bucket)[2]) : whoList), [whoList, bucket]);
 
   const open = list.filter((t) => t.status !== "done");
   const d = (t) => (t.due_date ? String(t.due_date).slice(0, 10) : "");
@@ -55,7 +57,7 @@ export default function Tasks({ tasks, targets, users, me, canAssign }) {
     ["Paused (cadence on hold)", open.filter((t) => t.status === "paused")],
     ["Completed — last 14 days", list.filter((t) => t.status === "done").reverse()],
   ];
-  const counts = Object.fromEntries(BUCKETS.map(([k, , f]) => [k, tasks.filter((t) => t.status === "open" && f(t) && (!who || String(t.assignee_id) === who)).length]));
+  const counts = Object.fromEntries(BUCKETS.map(([k, , f]) => [k, whoList.filter((t) => t.status === "open" && f(t)).length]));
 
   const [cy, cm] = cal;
   const calendar = (() => {
@@ -105,7 +107,7 @@ export default function Tasks({ tasks, targets, users, me, canAssign }) {
       </div>
       <div className="filters">
         <select value={who} onChange={(e) => setWho(e.target.value)} aria-label="Assigned to">
-          <option value={String(me.id)}>My tasks</option><option value="">Everyone</option><option value="none">Unassigned</option>
+          <option value="mine">Mine + unassigned</option><option value={String(me.id)}>Only mine</option><option value="">Everyone</option><option value="none">Unassigned</option>
           <Opt pairs={users.filter((u) => u.id !== me.id).map((u) => [String(u.id), u.name])} />
         </select>
         <Segmented options={[["list", "List"], ["calendar", "Calendar"]]} value={layout} onChange={setLayout} />
@@ -117,7 +119,7 @@ export default function Tasks({ tasks, targets, users, me, canAssign }) {
       </div>
       {layout === "calendar" ? calendar : (
         <div className="card">
-          {groups.every(([, g]) => g.length === 0) && <div className="empty">Nothing here. {who ? "Switch to Everyone to see the team's tasks." : ""}</div>}
+          {groups.every(([, g]) => g.length === 0) && <div className="empty">Nothing here. {who ? "Switch to “Everyone” to see the team's tasks." : ""}</div>}
           {groups.map(([label, g, cls]) => g.length > 0 && (
             <div key={label} style={{ marginBottom: 12 }}>
               <div className={"group-label" + (cls ? ` ${cls}` : "")}>{label} · {g.length}</div>

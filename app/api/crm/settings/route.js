@@ -19,6 +19,14 @@ export const PATCH = route(async ({ user, sql, crm, body: b }) => {
     }
   }
   if (b.auto_enroll_webform !== undefined) next.auto_enroll_webform = !!b.auto_enroll_webform;
+  if (b.webform_owner_id !== undefined) {
+    const id = parseInt(b.webform_owner_id, 10);
+    if (Number.isFinite(id)) {
+      const [u] = await sql`SELECT id FROM users WHERE id = ${id}`;
+      if (!u) fail(400, "That team member doesn't exist.");
+      next.webform_owner_id = id;
+    } else next.webform_owner_id = null;
+  }
   if (b.occasion_reminders !== undefined) next.occasion_reminders = !!b.occasion_reminders;
   if (b.occasion_lead_days !== undefined) next.occasion_lead_days = Math.max(1, Math.min(60, Number(b.occasion_lead_days) || 10));
   if (b.vip_lifetime_value !== undefined) next.vip_lifetime_value = Math.max(0, Number(b.vip_lifetime_value) || 0);

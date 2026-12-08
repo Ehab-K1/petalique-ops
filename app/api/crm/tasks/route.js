@@ -23,6 +23,10 @@ export const POST = route(async ({ user, sql, crm, body: b }) => {
   let assignee = int(b.assignee_id) || user.id;
   if (assignee !== user.id && !can(user, "crm.reassign", crm)) assignee = user.id;
   const l = await resolveLinks(sql, b);
+  if (l.oppId) {
+    const [o] = await sql`SELECT owner_id FROM opportunities WHERE id = ${l.oppId} AND deleted_at IS NULL`;
+    if (!o || !canTouch(user, crm, o)) fail(404, "Deal not found.");
+  }
   const [t] = await sql`INSERT INTO tasks (title, type, due_date, due_time, priority, assignee_id, opportunity_id, account_id,
       contact_id, customer_id, order_id, contract_id, po_id, notes, created_by)
     VALUES (${title}, ${oneOf(b.type, TYPES, "todo")}, ${due}, ${str(b.due_time, 10)}, ${oneOf(b.priority, ["high", "medium", "low"], "medium")},

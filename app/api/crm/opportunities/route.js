@@ -1,4 +1,4 @@
-import { route, fail, int, str, withIdempotency } from "@/lib/api";
+import { route, fail, int, str, withIdempotency, assertOwnerChange } from "@/lib/api";
 import { canTouch, can } from "@/lib/permissions";
 import { cleanOpportunity, createOpportunity } from "@/lib/crm-records";
 import { changeStage, convertOpportunity, enrollInCadence, stopCadence, resumeCadence, refreshNextFollowUp } from "@/lib/crm";
@@ -8,6 +8,7 @@ import { stageLabel } from "@/lib/crm-constants";
 
 export const POST = route(async ({ user, sql, crm, body: b }) => {
   const o = cleanOpportunity(b);
+  assertOwnerChange(user, crm, user.id, o.owner_id, can);
   let customerId = int(b.customer_id);
   if (o.contact_id) {
     const [ct] = await sql`SELECT * FROM contacts WHERE id = ${o.contact_id} AND deleted_at IS NULL`;
@@ -41,7 +42,7 @@ export const PATCH = route(async ({ user, sql, crm, body: b }) => {
 
   if (b.convert) {
     return withIdempotency(sql, b.idempotency_key, "convert", () =>
-      convertOpportunity(sql, user, id, { quoteId: int(b.quote_id), createInvoice: !!b.create_invoice }));
+      convertOpportunity(sql, user, id, { quoteId: int(b.quote_id), createInvoice: !!b.create_invoice, markWon: b.mark_won !== false }));
   }
 
   if (b.stage) {
@@ -58,7 +59,7 @@ export const PATCH = route(async ({ user, sql, crm, body: b }) => {
 
   if (b.owner_id !== undefined && !b.edit) {
     const to = int(b.owner_id);
-    if (to !== user.id && !can(user, "crm.reassign", crm)) fail(403, "Only a manager can hand a deal to someone else.");
+    assertOwnerChange(user, crm, opp.owner_id, to, can);
     await sql`UPDATE opportunities SET owner_id = ${to}, updated_at = now() WHERE id = ${id}`;
     // open follow-ups move with the deal
     await sql`UPDATE tasks SET assignee_id = ${to} WHERE opportunity_id = ${id} AND status IN ('open','paused')`;
@@ -83,6 +84,7 @@ export const PATCH = route(async ({ user, sql, crm, body: b }) => {
 
   if (b.edit) {
     const o = cleanOpportunity({ ...opp, ...b }, opp);
+    assertOwnerChange(user, crm, opp.owner_id, o.owner_id, can);
     await sql`UPDATE opportunities SET title = ${o.title || opp.title}, value = ${o.value}, monthly_value = ${o.monthly_value},
       owner_id = ${o.owner_id || opp.owner_id}, priority = ${o.priority}, lead_source = ${o.lead_source}, occasion = ${o.occasion},
       product_requested = ${o.product_requested}, required_date = ${o.required_date}, expected_close = ${o.expected_close},

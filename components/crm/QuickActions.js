@@ -59,7 +59,7 @@ export default function QuickActions({ ctx, person = {}, users = [], business = 
     });
     if (!r1.ok) return;
     // logging the booking advances the deal (Meeting Booked / Consultation) and pauses the cadence
-    await send("/api/crm/activities", "POST", { ...ctx, type: "follow_up", outcome: "meeting_booked", notes: `Meeting booked for ${meet.date} ${meet.time}${meet.where ? ` at ${meet.where}` : ""}` });
+    await send("/api/crm/activities", "POST", { ...ctx, type: "note", outcome: "meeting_booked", notes: `Meeting booked for ${meet.date} ${meet.time}${meet.where ? ` at ${meet.where}` : ""}` });
     toast("Meeting booked — on the task list and planner");
     setOpen(null);
     router.refresh();

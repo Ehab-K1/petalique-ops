@@ -2,12 +2,14 @@ import Nav from "@/components/Nav";
 import { requireUser } from "@/lib/auth";
 import { db, getBusiness } from "@/lib/db";
 import InvoicesClient from "@/components/InvoicesClient";
+import { todayISO } from "@/lib/dates";
 
 export const dynamic = "force-dynamic";
 
 export default async function InvoicesPage({ searchParams }) {
   const user = await requireUser();
   const sql = await db();
+  const __today = todayISO(); // studio-local date (the database clock is UTC)
   const sp = await searchParams;
 
   // Quote from a sales deal: pre-fill customer, products and dates from the CRM.
@@ -22,7 +24,7 @@ export default async function InvoicesPage({ searchParams }) {
     if (o) {
       const agreed = o.account_id
         ? await sql`SELECT product, unit_price FROM pricing_agreements WHERE account_id = ${o.account_id} AND deleted_at IS NULL
-                     AND (valid_to IS NULL OR valid_to >= CURRENT_DATE) ORDER BY product`
+                     AND (valid_to IS NULL OR valid_to >= ${__today}::date) ORDER BY product`
         : [];
       const req = new Date(); req.setDate(req.getDate() + 14);
       const reqDate = o.required_date ? new Date(o.required_date) : null;

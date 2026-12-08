@@ -12,7 +12,7 @@ import LeadForm from "./LeadForm";
 import ContactEdit from "./ContactEdit";
 import NewDeal from "./NewDeal";
 import { stageLabel, CONSENT_TYPES } from "@/lib/crm-constants";
-import { fmtDate, money, StatusPill } from "../ui";
+import { fmtDate, money, StatusPill, localDateISO } from "../ui";
 
 const CONSENT_LABEL = Object.fromEntries(CONSENT_TYPES);
 
@@ -102,7 +102,7 @@ export default function Profile(props) {
         <div className="card kpi"><div className="kpi-label">Current stage</div><div className="kpi-value" style={{ fontSize: 16 }}>{openOpps[0] ? stageLabel(openOpps[0].pipeline, openOpps[0].stage) : opps[0] ? stageLabel(opps[0].pipeline, opps[0].stage) : "No deal yet"}</div>
           <div className="kpi-sub">{openOpps.length} open deal{openOpps.length === 1 ? "" : "s"} · {money0(openOpps.reduce((s, o) => s + Number(o.value || 0), 0))}</div></div>
         <div className="card kpi"><div className="kpi-label">Next scheduled action</div><div className="kpi-value" style={{ fontSize: 15 }}>{nextTask ? nextTask.title : "None"}</div>
-          <div className={"kpi-sub" + (nextTask && String(nextTask.due_date).slice(0, 10) < new Date().toISOString().slice(0, 10) ? " bad" : "")}>{nextTask ? fmtDate(nextTask.due_date) : "add a task or log a call"}</div></div>
+          <div className={"kpi-sub" + (nextTask && String(nextTask.due_date).slice(0, 10) < localDateISO() ? " bad" : "")}>{nextTask ? fmtDate(nextTask.due_date) : "add a task or log a call"}</div></div>
         <div className="card kpi"><div className="kpi-label">Booked orders</div><div className="kpi-value">{money0(ltv)}</div><div className="kpi-sub">{orders.length} orders</div></div>
         <div className="card kpi"><div className="kpi-label">Collected / outstanding</div><div className="kpi-value">{money0(collected)}</div><div className={"kpi-sub" + (outstanding > 0 ? " bad" : "")}>{money0(outstanding)} owing</div></div>
       </div>

@@ -15,7 +15,7 @@ function Switch({ on, onChange, label }) {
   );
 }
 
-export default function CrmSettings({ crm, templates, isAdmin }) {
+export default function CrmSettings({ crm, templates, users = [], isAdmin }) {
   const router = useRouter();
   const [s, setS] = useState(crm);
   const [tab, setTab] = useState("pipeline");
@@ -107,6 +107,11 @@ export default function CrmSettings({ crm, templates, isAdmin }) {
         <div className="card stack">
           <Switch on={s.auto_enroll_webform} onChange={(v) => { setS({ ...s, auto_enroll_webform: v }); save({ auto_enroll_webform: v }); }}
             label="Start the default B2C cadence automatically for every web-form inquiry" />
+          <Field label="New web-form inquiries are assigned to" hint="They also appear for everyone under “Mine + unassigned” until someone owns them">
+            <select value={s.webform_owner_id || ""} onChange={(e) => { setS({ ...s, webform_owner_id: e.target.value }); save({ webform_owner_id: e.target.value || null }); }}>
+              <option value="">Nobody — leave unassigned</option><Opt pairs={users.map((u) => [String(u.id), u.name])} />
+            </select>
+          </Field>
           <Switch on={s.occasion_reminders} onChange={(v) => { setS({ ...s, occasion_reminders: v }); save({ occasion_reminders: v }); }}
             label="Create reminder tasks before customers' birthdays, anniversaries and saved occasions" />
           <div className="form-grid-2">

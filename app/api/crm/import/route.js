@@ -174,7 +174,7 @@ export const POST = route(async ({ user, sql, crm, body: b }) => {
           ) LIMIT 1),
         x.name, x.email, x.phone, x.instagram, x.preferred_channel, x.occasion, x.requested_arrangement, x.preferred_colours,
         x.budget, x.required_date::date, x.fulfillment_pref, x.lead_source, x.consent_type,
-        CASE WHEN x.consent_type <> 'none' THEN CURRENT_DATE END, ${owner}, x.notes, x.next_follow_up::date, x.tag, ${user.id}
+        CASE WHEN x.consent_type <> 'none' THEN ${todayISO()}::date END, ${owner}, x.notes, x.next_follow_up::date, x.tag, ${user.id}
       FROM json_to_recordset(${json}::json) AS x(tag text, name text, email text, phone text, instagram text, preferred_channel text,
         occasion text, requested_arrangement text, preferred_colours text, budget numeric, required_date text, fulfillment_pref text,
         lead_source text, consent_type text, notes text, next_follow_up text)

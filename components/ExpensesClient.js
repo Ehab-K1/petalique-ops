@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { fmtDate, money, Leaderboard } from "./ui";
+import { fmtDate, money, Leaderboard, localDateISO } from "./ui";
 import { Modal, toast, toastUndo, CountUp, Tilt } from "./client";
 
 export const CATEGORIES = [
@@ -23,7 +23,7 @@ const METHODS = ["", "Cash", "Card", "E-transfer", "PayPal", "Bank transfer", "O
 
 const BLANK = {
   category: "flowers", description: "", vendor: "", amount: "",
-  expense_date: new Date().toISOString().slice(0, 10),
+  expense_date: localDateISO(),
   method: "", recurring: false, notes: "",
 };
 

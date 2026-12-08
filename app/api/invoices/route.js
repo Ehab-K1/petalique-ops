@@ -6,6 +6,7 @@ import { logActivity } from "@/lib/activity";
 import { findOrCreateCustomer, syncOrderPayment } from "@/lib/sync";
 import { changeStage, convertOpportunity } from "@/lib/crm";
 import { stageIndex } from "@/lib/crm-constants";
+import { todayISO, addDays } from "@/lib/dates";
 
 /* Keep a quote's sales deal in step: sent → Quote/Proposal Sent, accepted → won + order. */
 async function syncQuoteToDeal(sql, user, invoiceId) {
@@ -19,9 +20,9 @@ async function syncQuoteToDeal(sql, user, invoiceId) {
       const target = opp.pipeline === "b2b" ? "proposal_sent" : "quote_sent";
       if (stageIndex(opp.pipeline, opp.stage) < stageIndex(opp.pipeline, target)) await changeStage(sql, user, opp, target);
       // a quote that's out needs chasing
-      const due = new Date(); due.setDate(due.getDate() + 2);
+      const due = addDays(todayISO(), 2);
       await sql`INSERT INTO tasks (title, type, due_date, assignee_id, opportunity_id, account_id, contact_id, customer_id, dedupe_key, created_by)
-        VALUES ('Follow up on the quote', 'quote_follow_up', ${due.toISOString().slice(0, 10)}, ${opp.owner_id}, ${opp.id},
+        VALUES ('Follow up on the quote', 'quote_follow_up', ${due}, ${opp.owner_id}, ${opp.id},
                 ${opp.account_id}, ${opp.contact_id}, ${opp.customer_id}, ${"quote-follow:" + q.id}, ${user?.id || null})
         ON CONFLICT (dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING`;
     }
@@ -93,7 +94,7 @@ export async function POST(request) {
       VALUES (${number}, ${kind}, ${"draft"}, ${o.customer_id}, ${o.customer_name},
               ${o.email || ""}, ${o.phone || ""}, ${o.address || ""}, ${o.id},
               ${JSON.stringify(items)}, ${0}, ${0},
-              ${new Date().toISOString().slice(0, 10)}, ${toISODate(o.delivery_date) || null},
+              ${todayISO()}, ${toISODate(o.delivery_date) || null},
               ${""}, ${0}, ${""}, ${token})
       RETURNING id, number, token`;
     await logActivity(sql, user, "created", "invoice", rows[0].id,
@@ -133,7 +134,7 @@ export async function POST(request) {
             ${JSON.stringify(items)},
             ${Number(b.tax_rate) || 0},
             ${Number(b.discount) || 0},
-            ${b.issue_date || new Date().toISOString().slice(0, 10)},
+            ${b.issue_date || todayISO()},
             ${b.due_date || null},
             ${String(b.event_date || "").trim().slice(0, 120)},
             ${Number(b.deposit_pct) || 0},
@@ -207,7 +208,7 @@ export async function PATCH(request) {
       items = ${JSON.stringify(items)},
       tax_rate = ${Number(b.tax_rate) || 0},
       discount = ${Number(b.discount) || 0},
-      issue_date = ${b.issue_date || new Date().toISOString().slice(0, 10)},
+      issue_date = ${b.issue_date || todayISO()},
       due_date = ${b.due_date || null},
       event_date = ${String(b.event_date || "").trim().slice(0, 120)},
       deposit_pct = ${Number(b.deposit_pct) || 0},
@@ -231,7 +232,7 @@ export async function PATCH(request) {
       VALUES (${number}, ${"invoice"}, ${"draft"}, ${inv.customer_id}, ${inv.customer_name},
               ${inv.customer_email}, ${inv.customer_phone}, ${inv.customer_address}, ${inv.order_id},
               ${JSON.stringify(inv.items)}, ${inv.tax_rate}, ${inv.discount},
-              ${new Date().toISOString().slice(0, 10)}, ${null}, ${inv.event_date || ""}, ${inv.deposit_pct || 0},
+              ${todayISO()}, ${null}, ${inv.event_date || ""}, ${inv.deposit_pct || 0},
               ${inv.notes}, ${token})
       RETURNING id, number`;
     if (inv.opportunity_id) await sql`UPDATE invoices SET opportunity_id = ${inv.opportunity_id} WHERE id = ${rows[0].id}`;
@@ -260,7 +261,7 @@ export async function PATCH(request) {
     const itemsDesc = items.map((it) => `${it.qty}× ${it.name ?? it.desc ?? ""}`.trim()).filter(Boolean).join(", ").slice(0, 500)
       || String(inv.notes || "").slice(0, 500) || "See invoice for details";
     const totals = invoiceTotals(inv);
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayISO();
     const dueDate = toISODate(inv.due_date);
     const deliveryDate = dueDate || today;
     const hasAddress = String(inv.customer_address || "").trim().length > 0;

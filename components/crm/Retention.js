@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { toast, downloadCSV } from "../client";
 import { send, money0 } from "./kit";
 import { CATEGORY_LABEL } from "@/lib/crm-constants";
-import { fmtDate } from "../ui";
+import { fmtDate, localDateISO } from "../ui";
 
 const LISTS = [
   ["lapsed", "Lapsed customers", "Past their usual re-order rhythm (or 4+ months since a one-off order).", "Check in — it's been a while"],
@@ -43,7 +43,7 @@ export default function Retention({ lists, canExport }) {
     }
   }
   function exportList() {
-    downloadCSV(`petalique-${tab}-${new Date().toISOString().slice(0, 10)}`, visible.map((r) => ({
+    downloadCSV(`petalique-${tab}-${localDateISO()}`, visible.map((r) => ({
       name: r.name, phone: r.phone, email: r.email, category: CATEGORY_LABEL[r.category] || "", lifetime_value: Number(r.ltv || 0).toFixed(2),
       last_order: r.last_d ? String(r.last_d).slice(0, 10) : "", occasion: r.occasion_label || "", occasion_date: r.occasion_date || "",
       consent: CONSENT[r.consent_state]?.[1] || "",

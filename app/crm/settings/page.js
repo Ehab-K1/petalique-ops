@@ -15,6 +15,7 @@ export default async function CrmSettingsPage() {
   const crm = await getCrmSettings(sql);
   if (!can(user, "crm.configure", crm)) redirect("/crm");
   const templates = await sql`SELECT * FROM cadence_templates WHERE deleted_at IS NULL ORDER BY pipeline, is_default DESC, name`;
+  const users = await sql`SELECT id, name FROM users ORDER BY name`;
   return (
     <>
       <Nav user={user} />
@@ -22,7 +23,7 @@ export default async function CrmSettingsPage() {
         <div className="page-title">Sales CRM settings</div>
         <div className="page-sub">Stage probabilities for the weighted forecast, outreach cadences, automation and who can see what.</div>
         <SalesSubNav />
-        <CrmSettings crm={plain(crm)} templates={plain(templates)} isAdmin={isAdmin(user)} />
+        <CrmSettings crm={plain(crm)} templates={plain(templates)} users={plain(users)} isAdmin={isAdmin(user)} />
       </div>
     </>
   );

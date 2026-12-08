@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
 import { logActivity } from "@/lib/activity";
+import { todayISO } from "@/lib/dates";
 
 export async function POST(request) {
   const user = await getSessionUser();
@@ -100,7 +101,7 @@ export async function PATCH(request) {
       preferred_colours = ${String(b.preferred_colours || "").slice(0, 200)},
       preferred_channel = ${String(b.preferred_channel || "").slice(0, 40)},
       consent_type = ${consent},
-      consent_date = CASE WHEN consent_type IS DISTINCT FROM ${consent} THEN CURRENT_DATE ELSE consent_date END,
+      consent_date = CASE WHEN consent_type IS DISTINCT FROM ${consent} THEN ${todayISO()}::date ELSE consent_date END,
       birthday = ${md(b.birthday)}, anniversary = ${md(b.anniversary)},
       occasions = ${JSON.stringify(occasions)}, updated_at = now()
       WHERE id = ${id}`;
@@ -110,7 +111,7 @@ export async function PATCH(request) {
     }
     if (consent === "unsubscribed") {
       const { stopCadence } = await import("@/lib/crm");
-      await sql`UPDATE contacts SET consent_type = 'unsubscribed', consent_date = CURRENT_DATE WHERE customer_id = ${id}`;
+      await sql`UPDATE contacts SET consent_type = 'unsubscribed', consent_date = ${todayISO()}::date WHERE customer_id = ${id}`;
       const opps = await sql`SELECT id FROM opportunities WHERE customer_id = ${id}`;
       for (const o of opps) await stopCadence(sql, o.id, "cancelled", "Customer opted out");
     }

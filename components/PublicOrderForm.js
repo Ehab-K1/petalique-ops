@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { BloomMark } from "@/components/ui";
+import { BloomMark, localDateISO } from "@/components/ui";
 import { Segmented } from "@/components/client";
 
 const OCCASIONS = ["Birthday", "Anniversary", "Wedding", "Sympathy", "New baby", "Get well", "Just because", "Corporate event", "Other"];
@@ -69,7 +69,7 @@ export default function PublicOrderForm({ products, addons, business }) {
     }
   }
 
-  const minDate = new Date().toISOString().slice(0, 10);
+  const minDate = localDateISO();
 
   return (
     <div style={{ minHeight: "100vh" }}>

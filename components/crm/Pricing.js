@@ -17,7 +17,7 @@ const PRESETS = {
 };
 const BLANK = { qty: "", unit_price: "", flower_cost: "", packaging_cost: "", labour_cost: "", material_cost: "", delivery_cost: "", wastage_pct: "", discount_pct: "", discount_amount: "", other_cost: "" };
 
-export default function Pricing({ opp, calcs, agreements, accounts, opps, catalog, settings, canEditPrices }) {
+export default function Pricing({ opp, calcs, agreements, accounts, opps, catalog, quotes = [], pos = [], settings, canEditPrices }) {
   const router = useRouter();
   const [tab, setTab] = useState("calc");
   const [kind, setKind] = useState(opp?.pipeline === "b2b" ? "corporate" : "retail");
@@ -26,6 +26,8 @@ export default function Pricing({ opp, calcs, agreements, accounts, opps, catalo
   const [tiers, setTiers] = useState([{ min_qty: 25, discount_pct: 5 }, { min_qty: 50, discount_pct: 10 }]);
   const [target, setTarget] = useState(settings.target);
   const [link, setLink] = useState(opp ? String(opp.id) : "");
+  const [quoteLink, setQuoteLink] = useState("");
+  const [poLink, setPoLink] = useState("");
   const [ag, setAg] = useState(null);
 
   const r = useMemo(() => calculate(inp, { targetMarginPct: target, warnMarginPct: settings.warn, tiers }), [inp, target, tiers, settings.warn]);
@@ -38,8 +40,8 @@ export default function Pricing({ opp, calcs, agreements, accounts, opps, catalo
   }
 
   async function save() {
-    const res = await send("/api/crm/pricing", "POST", { inputs: inp, tiers, label, order_kind: kind, opportunity_id: link || null });
-    if (res.ok) { toast(link ? "Saved to the deal" : "Calculation saved"); router.refresh(); }
+    const res = await send("/api/crm/pricing", "POST", { inputs: inp, tiers, label, order_kind: kind, opportunity_id: link || null, invoice_id: quoteLink || null, po_id: poLink || null });
+    if (res.ok) { toast(link || quoteLink || poLink ? "Saved and linked" : "Calculation saved"); router.refresh(); }
   }
   async function saveAgreement(e) {
     e.preventDefault();
@@ -72,6 +74,12 @@ export default function Pricing({ opp, calcs, agreements, accounts, opps, catalo
               </Field>
               <Field label="Save against a deal (optional)">
                 <select value={link} onChange={(e) => setLink(e.target.value)}><option value="">—</option><Opt pairs={opps.map((o) => [String(o.id), o.title])} /></select>
+              </Field>
+              <Field label="…or a quote (optional)">
+                <select value={quoteLink} onChange={(e) => setQuoteLink(e.target.value)}><option value="">—</option><Opt pairs={quotes.map((q) => [String(q.id), `${q.number} — ${q.customer_name}`])} /></select>
+              </Field>
+              <Field label="…or a purchase order (optional)">
+                <select value={poLink} onChange={(e) => setPoLink(e.target.value)}><option value="">—</option><Opt pairs={pos.map((p) => [String(p.id), `PO ${p.po_number || `#${p.id}`} — ${p.name}`])} /></select>
               </Field>
             </div>
             <div className="form-section">Order</div>
@@ -129,7 +137,7 @@ export default function Pricing({ opp, calcs, agreements, accounts, opps, catalo
                 Gross profit ≠ net profit. Rent, utilities, software and non-order wages are overheads and come off afterwards.
                 These are estimates — actual profit is recorded on the purchase order once costs are known.
               </div>
-              <button className="btn btn-block" style={{ marginTop: 12 }} disabled={r.errors.length > 0} onClick={save}>Save this check{link ? " to the deal" : ""}</button>
+              <button className="btn btn-block" style={{ marginTop: 12 }} disabled={r.errors.length > 0} onClick={save}>Save this check{link || quoteLink || poLink ? " and link it" : ""}</button>
             </div>
             {r.volume.length > 0 && (
               <div className="card">
@@ -151,11 +159,13 @@ export default function Pricing({ opp, calcs, agreements, accounts, opps, catalo
       {tab === "saved" && (
         <div className="card" style={{ padding: 0 }}>
           <table className="dtable">
-            <thead><tr><th>Check</th><th>Deal</th><th className="num">Revenue</th><th className="num">Est. gross profit</th><th className="num">Margin</th><th>By</th><th></th></tr></thead>
+            <thead><tr><th>Check</th><th>Linked to</th><th className="num">Revenue</th><th className="num">Est. gross profit</th><th className="num">Margin</th><th>By</th><th></th></tr></thead>
             <tbody>{calcs.map((c) => (
               <tr key={c.id}>
                 <td><strong>{c.label || "Untitled"}</strong><div className="sub">{c.order_kind} · {fmtDate(c.created_at)}</div></td>
-                <td>{c.opportunity_id ? <Link className="rowlink" href={`/crm/opportunities/${c.opportunity_id}`}>{c.opp_title}</Link> : "—"}</td>
+                <td>{c.opportunity_id ? <Link className="rowlink" href={`/crm/opportunities/${c.opportunity_id}`}>{c.opp_title}</Link>
+                  : c.invoice_id ? <Link className="rowlink" href={`/invoices?open=${c.invoice_id}`}>{c.quote_number}</Link>
+                  : c.po_id ? <Link className="rowlink" href={`/crm/po/${c.po_id}`}>PO {c.po_number || `#${c.po_id}`}</Link> : "—"}</td>
                 <td className="num">{money(c.results?.revenue)}</td>
                 <td className="num">{money(c.results?.grossProfit)}</td>
                 <td className="num" style={{ color: Number(c.results?.marginPct) < settings.warn ? "var(--rust)" : undefined }}>{c.results?.marginPct == null ? "—" : `${Number(c.results.marginPct).toFixed(1)}%`}</td>

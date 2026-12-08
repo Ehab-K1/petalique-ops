@@ -35,7 +35,8 @@
   --rose: #e3b7b5;
   --rose-tint: #f7e9e7;
 
-  /* typefaces */
-  --font-display: "Bodoni Moda Variable", "Bodoni Moda", "Didot", "Bodoni 72", Georgia, serif;
-  --font-sans: "Hanken Grotesk Variable", "Hanken Grotesk", -apple-system, "Segoe UI", sans-serif;
+  /* typefaces — one modern sans for the whole app; the Didone only draws the logo */
+  --font-sans: "Instrument Sans Variable", "Instrument Sans", -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: var(--font-sans);
+  --font-wordmark: "Bodoni Moda Variable", "Bodoni Moda", "Didot", "Bodoni 72", Georgia, serif;
 }

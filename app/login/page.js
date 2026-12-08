@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Garland } from "@/components/ui";
 import { BRAND } from "@/lib/brand";
 
 export default function LoginPage() {
@@ -33,12 +32,12 @@ export default function LoginPage() {
 
   return (
     <div className="login-wrap">
-      <div className="login-art" aria-hidden="true">
+      <div className={"login-art" + (BRAND.image ? " has-photo" : "")} aria-hidden="true"
+        style={BRAND.image ? { backgroundImage: `url(${BRAND.image})` } : undefined}>
         <div>
           <div className="wm-name">{BRAND.name}</div>
           <div className="wm-sub">{BRAND.sub}</div>
         </div>
-        <Garland className="gajra-line" />
         <p className="wm-line">{BRAND.line}</p>
       </div>
       <main className="login-side">

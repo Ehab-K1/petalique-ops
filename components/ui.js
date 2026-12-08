@@ -268,31 +268,3 @@ export function Leaderboard({ rows, valueKey = "value", labelKey = "label", fmt 
     </div>
   );
 }
-
-/* A gajra: a garland of jasmine buds strung on a drooping thread, with the odd
-   marigold and rose bead. Used as the one decorative moment on the sign-in page
-   and the customer order form. Pure SVG, deterministic, scales with its width. */
-export function Garland({ width = 640, sag = 92, beads = 31, bud = "#fbf3ec", thread = "rgba(251,243,236,0.55)", accents = ["#e0a63b", "#e9b6b4"], className, animate = true }) {
-  const P0 = [-12, 18], P1 = [width / 2, 18 + sag * 2], P2 = [width + 12, 18];
-  const at = (t) => [0, 1].map((k) => (1 - t) * (1 - t) * P0[k] + 2 * (1 - t) * t * P1[k] + t * t * P2[k]);
-  const pts = Array.from({ length: beads }, (_, i) => at(0.03 + (0.94 * i) / (beads - 1)));
-  const low = at(0.5);
-  const h = 18 + sag + 70;
-  return (
-    <svg className={className} viewBox={`0 0 ${width} ${h}`} width="100%" aria-hidden="true" focusable="false">
-      <path d={`M${P0[0]},${P0[1]} Q${P1[0]},${P1[1]} ${P2[0]},${P2[1]}`} fill="none" stroke={thread} strokeWidth="1.4" />
-      <path d={`M${low[0]},${low[1]} L${low[0]},${low[1] + 54}`} stroke={thread} strokeWidth="1.2" />
-      {pts.map(([x, y], i) => {
-        const tone = i % 6 === 3 ? accents[0] : i % 9 === 7 ? accents[1] : bud;
-        return (
-          <ellipse key={i} cx={x} cy={y} rx="5.6" ry="6.6" fill={tone}
-            style={animate ? { animation: `bead-in 0.5s ${0.25 + i * 0.035}s cubic-bezier(.22,.61,.36,1) both`, transformOrigin: `${x}px ${y}px`, transformBox: "view-box" } : undefined} />
-        );
-      })}
-      {[18, 32, 46].map((dy, i) => (
-        <ellipse key={"t" + i} cx={low[0]} cy={low[1] + dy} rx={i === 2 ? 6.5 : 5} ry={i === 2 ? 8 : 6} fill={i === 2 ? accents[0] : bud}
-          style={animate ? { animation: `bead-in 0.5s ${1.4 + i * 0.08}s cubic-bezier(.22,.61,.36,1) both`, transformOrigin: `${low[0]}px ${low[1] + dy}px`, transformBox: "view-box" } : undefined} />
-      ))}
-    </svg>
-  );
-}

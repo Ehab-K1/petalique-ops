@@ -1,6 +1,5 @@
 import "@fontsource-variable/bodoni-moda/opsz.css";
-import "@fontsource-variable/bodoni-moda/opsz-italic.css";
-import "@fontsource-variable/hanken-grotesk/index.css";
+import "@fontsource-variable/instrument-sans/standard.css";
 import "./theme.css";
 import "./globals.css";
 import { Toaster } from "@/components/client";

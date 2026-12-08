@@ -198,7 +198,9 @@ export default async function Dashboard() {
     ? `No orders finished in ${monthName} yet.`
     : revMonth > 0
       ? `${monthName} has brought in ${money0(revMonth)} from ${count(doneMonth, "finished order", "finished orders")} so far.`
-      : `${cap(count(doneMonth, "order has", "orders have"))} been finished in ${monthName}, with no prices on them yet.`;
+      : doneMonth === 1
+        ? `One order finished in ${monthName}, but it has no price on it yet.`
+        : `${cap(count(doneMonth, "order", "orders"))} finished in ${monthName}, but none has a price yet.`;
 
   // the thread: orders for the coming week + follow-ups due now, grouped by day
   const days = [];

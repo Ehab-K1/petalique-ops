@@ -2,7 +2,8 @@ import Nav from "@/components/Nav";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
-import { db, invoiceTotals } from "@/lib/db";
+import { db, invoiceTotals, getBusiness } from "@/lib/db";
+import { listMedia } from "@/lib/media";
 import OrderDetail from "@/components/OrderDetail";
 
 export const dynamic = "force-dynamic";
@@ -60,6 +61,7 @@ export default async function OrderDetailPage({ params }) {
     sql`SELECT id, name, phone, email, type FROM customers WHERE deleted_at IS NULL ORDER BY name ASC`,
     sql`SELECT id, name FROM users ORDER BY name ASC`,
   ]);
+  const [photos, business] = await Promise.all([listMedia(sql, "order", id), getBusiness(sql)]);
 
   const paid = payments.reduce((s, p) => s + Number(p.amount || 0), 0);
   const invoicesWithTotals = invoices.map((inv) => ({
@@ -82,6 +84,8 @@ export default async function OrderDetailPage({ params }) {
           customers={plain(customers)}
           users={plain(users)}
           paid={paid}
+          photos={plain(photos)}
+          businessName={business.name}
         />
       </div>
     </>

@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Segmented, toast, toastUndo } from "../client";
 import { send, Opt, fmtWhen, dateLabel, localToday, money0, MoreFilters, MoreMenu } from "./kit";
-import LeadForm from "./LeadForm";
+import LeadForm, { blankB2B, blankB2C } from "./LeadForm";
+import ScanCard, { fieldsToForm } from "./ScanCard";
 import { INDUSTRIES, OCCASIONS, LEAD_SOURCES } from "@/lib/crm-constants";
 import { fmtDate } from "../ui";
 import { IconUpload, IconArchive, IconUndo } from "../icons";
@@ -21,6 +22,13 @@ export default function Leads({ accounts, people, users, me, archived, canReassi
   const [source, setSource] = useState("");
   const [seg, setSeg] = useState("");
   const [creating, setCreating] = useState(null);
+  const [scan, setScan] = useState(null); // { kind, initial, pending } after a card scan
+
+  function onScanned({ fields, pending }) {
+    const k = fields?.kind || (kind === "b2c" ? "b2c" : "b2b");
+    const initial = fieldsToForm(k, fields, k === "b2b" ? blankB2B() : blankB2C());
+    setScan({ kind: k, initial, pending });
+  }
 
   useEffect(() => {
     const p = new URLSearchParams(window.location.search);
@@ -84,6 +92,7 @@ export default function Leads({ accounts, people, users, me, archived, canReassi
         <Segmented options={[["b2b", `Businesses (${accounts.length})`], ["b2c", `People (${people.length})`]]} value={kind} onChange={(v) => { setKind(v); setSeg(""); setStatus(""); }} />
         <span className="spacer" />
         <button className="btn btn-sm" onClick={() => setCreating(kind)}>+ New {kind === "b2b" ? "prospect" : "lead"}</button>
+        <ScanCard onResult={onScanned} />
         <Link className="btn btn-ghost btn-sm" href="/crm/leads/import" title="ZoomInfo, Apollo or any spreadsheet"><IconUpload size={13} /> Import CSV</Link>
         <MoreMenu items={[
           canExport && { label: `Export ${kind === "b2b" ? "businesses" : "people"} to CSV`, onClick: exportCsv },
@@ -198,6 +207,10 @@ export default function Leads({ accounts, people, users, me, archived, canReassi
       )}
 
       {creating && <LeadForm kind={creating} users={users} onClose={(d) => { setCreating(null); if (d?.id) router.push(creating === "b2b" ? `/crm/accounts/${d.id}` : `/crm/contacts/${d.id}`); }} />}
+      {scan && (
+        <LeadForm kind={scan.kind} initial={scan.initial} initialPhotos={scan.pending} users={users}
+          onClose={(d) => { const k = scan.kind; setScan(null); if (d?.id) router.push(k === "b2b" ? `/crm/accounts/${d.id}` : `/crm/contacts/${d.id}`); }} />
+      )}
     </>
   );
 }

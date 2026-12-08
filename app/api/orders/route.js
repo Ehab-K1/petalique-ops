@@ -78,6 +78,14 @@ export async function PATCH(request) {
   if (b.status !== undefined) {
     const [prev] = await sql`SELECT status, customer_name FROM orders WHERE id = ${id}`;
     await sql`UPDATE orders SET status = ${b.status}, updated_at = now() WHERE id = ${id}`;
+    // when it actually left the studio — drives on-time and turnaround reporting
+    try {
+      if (DONE_STATUSES.includes(b.status)) {
+        await sql`UPDATE orders SET fulfilled_at = COALESCE(fulfilled_at, now()) WHERE id = ${id}`;
+      } else {
+        await sql`UPDATE orders SET fulfilled_at = NULL WHERE id = ${id} AND fulfilled_at IS NOT NULL`;
+      }
+    } catch { /* column arrives with the v5 migration */ }
     if (DONE_STATUSES.includes(b.status)) {
       await sql`UPDATE inventory_batches SET status = 'used' WHERE assigned_order_id = ${id} AND status = 'reserved'`;
     }

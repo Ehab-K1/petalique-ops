@@ -410,3 +410,77 @@ export const IconArchive = (p) => (
     <path d="M10 12h4" />
   </I>
 );
+
+export const IconCamera = (p) => (
+  <I {...p}>
+    <path d="M14.5 4h-5L7.5 6.5H4.5A1.5 1.5 0 0 0 3 8v10a1.5 1.5 0 0 0 1.5 1.5h15A1.5 1.5 0 0 0 21 18V8a1.5 1.5 0 0 0-1.5-1.5h-3z" />
+    <circle cx="12" cy="12.5" r="3.5" />
+  </I>
+);
+
+export const IconImage = (p) => (
+  <I {...p}>
+    <rect x="3" y="4" width="18" height="16" rx="2" />
+    <circle cx="9" cy="10" r="1.6" />
+    <path d="M21 16l-5-5-8.5 9" />
+  </I>
+);
+
+export const IconShare = (p) => (
+  <I {...p}>
+    <path d="M12 3v12" />
+    <path d="M8 7l4-4 4 4" />
+    <path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" />
+  </I>
+);
+
+export const IconMessage = (p) => (
+  <I {...p}>
+    <path d="M20 12a8 8 0 0 1-11.6 7.1L4 20l1-4.2A8 8 0 1 1 20 12z" />
+  </I>
+);
+
+export const IconScan = (p) => (
+  <I {...p}>
+    <path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2" />
+    <path d="M8 10h8M8 14h5" />
+  </I>
+);
+
+export const IconShield = (p) => (
+  <I {...p}>
+    <path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z" />
+    <path d="M9 12l2 2 4-4" />
+  </I>
+);
+
+export const IconKey = (p) => (
+  <I {...p}>
+    <circle cx="8" cy="15" r="4" />
+    <path d="M10.8 12.2L20 3M16 7l3 3M14 9l2 2" />
+  </I>
+);
+
+export const IconHistory = (p) => (
+  <I {...p}>
+    <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+    <path d="M3 3v5h5" />
+    <path d="M12 7v5l3 2" />
+  </I>
+);
+
+export const IconDatabase = (p) => (
+  <I {...p}>
+    <ellipse cx="12" cy="5" rx="8" ry="3" />
+    <path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5" />
+    <path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6" />
+  </I>
+);
+
+export const IconPrinter = (p) => (
+  <I {...p}>
+    <path d="M7 9V3h10v6" />
+    <rect x="3" y="9" width="18" height="8" rx="2" />
+    <path d="M7 14h10v7H7z" />
+  </I>
+);

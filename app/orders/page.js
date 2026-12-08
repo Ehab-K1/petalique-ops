@@ -2,6 +2,7 @@ import Nav from "@/components/Nav";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import OrdersClient from "@/components/OrdersClient";
+import { firstMedia, mediaCounts } from "@/lib/media";
 
 export const dynamic = "force-dynamic";
 
@@ -19,6 +20,7 @@ export default async function OrdersPage() {
   const customers = await sql`SELECT id, name, phone, email, type FROM customers WHERE deleted_at IS NULL ORDER BY name ASC`;
   const users = await sql`SELECT id, name FROM users ORDER BY name ASC`;
 
+  const [photoCounts, proof] = await Promise.all([mediaCounts(sql, "order"), firstMedia(sql, "order", "delivery")]);
   const plain = (rows) => JSON.parse(JSON.stringify(rows));
 
   return (
@@ -29,7 +31,7 @@ export default async function OrdersPage() {
         <div className="page-sub">
           Every delivery and pickup — as a list, a board or a calendar.
         </div>
-        <OrdersClient orders={plain(orders)} customers={plain(customers)} users={plain(users)} />
+        <OrdersClient orders={plain(orders)} customers={plain(customers)} users={plain(users)} photoCounts={photoCounts} proof={proof} />
       </div>
     </>
   );

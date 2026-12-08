@@ -41,7 +41,8 @@ export function fmtDateLong(d) {
 
 export function money(n) {
   const v = Number(n || 0);
-  return "$" + v.toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const s = "$" + Math.abs(v).toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return v < -0.004 ? "−" + s : s;
 }
 
 export function daysSince(d) {

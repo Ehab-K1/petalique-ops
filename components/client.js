@@ -95,7 +95,8 @@ export function CountUp({ value, money: isMoney = false, duration = 900 }) {
     return () => cancelAnimationFrame(raf);
   }, [target, duration]);
   if (isMoney) {
-    return <>{"$" + display.toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</>;
+    const s = "$" + Math.abs(display).toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return <>{display < -0.004 ? "−" + s : s}</>;
   }
   return <>{Math.round(display).toLocaleString("en-CA")}</>;
 }

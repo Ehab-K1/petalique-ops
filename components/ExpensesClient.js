@@ -1,11 +1,12 @@
 "use client";
 
-import { IconPlus } from "./icons";
+import { IconPlus, IconCamera } from "./icons";
 import { MoreMenu } from "./crm/kit";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { fmtDate, money, Leaderboard, localDateISO } from "./ui";
 import { Modal, toast, toastUndo, CountUp, Tilt } from "./client";
+import Photos, { uploadPending, prepareImage, PhotoThumb } from "./Photos";
 
 export const CATEGORIES = [
   ["flowers", "Flowers & stems"],
@@ -26,14 +27,47 @@ const METHODS = ["", "Cash", "Card", "E-transfer", "PayPal", "Bank transfer", "O
 const BLANK = {
   category: "flowers", description: "", vendor: "", amount: "",
   expense_date: localDateISO(),
-  method: "", recurring: false, notes: "",
+  method: "", recurring: false, notes: "", tax_amount: "",
+};
+const HST = 13;
+const hstFrom = (amount) => {
+  const a = Number(amount);
+  return a > 0 ? (a * HST / (100 + HST)).toFixed(2) : "";
 };
 
-export default function ExpensesClient({ expenses, thisMonth, lastMonth, thisYear, byCategory, revenueThisMonth }) {
+export default function ExpensesClient({ expenses, thisMonth, lastMonth, thisYear, byCategory, revenueThisMonth, receipts = {}, canDelete = true }) {
   const router = useRouter();
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(BLANK);
+  const [pendingReceipts, setPendingReceipts] = useState([]);
+  const [receiptFilter, setReceiptFilter] = useState("all");
+  const snapRef = useRef(null);
+  const [snapping, setSnapping] = useState(false);
+
+  // "Snap a receipt": photo first, details second — the way it happens at the till
+  async function onSnap(e) {
+    const files = Array.from(e.target.files || []);
+    e.target.value = "";
+    if (!files.length) return;
+    setSnapping(true);
+    try {
+      const added = [];
+      for (const f of files.slice(0, 6)) {
+        const prepared = await prepareImage(f, { max: 2000, quality: 0.84 });
+        added.push({ key: Math.random().toString(36).slice(2), kind: "receipt", prepared, caption: "" });
+      }
+      setEditing(null);
+      setForm({ ...BLANK, expense_date: localDateISO() });
+      setPendingReceipts(added);
+      setShowForm(true);
+      setTimeout(() => document.getElementById("expense-amount")?.focus(), 80);
+    } catch (err) {
+      toast(err.message || "Couldn't read that photo", "err");
+    } finally {
+      setSnapping(false);
+    }
+  }
 
   useEffect(() => {
     const p = new URLSearchParams(window.location.search);
@@ -76,12 +110,20 @@ export default function ExpensesClient({ expenses, thisMonth, lastMonth, thisYea
     const res = await api(
       isEdit ? "PATCH" : "POST",
       isEdit ? { ...form, id: editing.id } : form,
-      isEdit ? "Expense updated" : "Expense logged"
+      isEdit ? "Expense updated" : pendingReceipts.length ? "Expense logged with its receipt" : "Expense logged"
     );
+    if (res.ok && !isEdit && pendingReceipts.length) {
+      const d = await res.clone().json().catch(() => ({}));
+      if (d.id) {
+        await uploadPending("expense", d.id, pendingReceipts);
+        router.refresh();
+      }
+    }
     setSaving(false);
     if (res.ok) {
       setShowForm(false);
       setEditing(null);
+      setPendingReceipts([]);
       setForm(BLANK);
     } else {
       const d = await res.json().catch(() => ({}));
@@ -99,6 +141,7 @@ export default function ExpensesClient({ expenses, thisMonth, lastMonth, thisYea
       method: x.method || "",
       recurring: Boolean(x.recurring),
       notes: x.notes || "",
+      tax_amount: x.tax_amount ?? "",
     });
     setEditing(x);
     setError("");
@@ -107,6 +150,7 @@ export default function ExpensesClient({ expenses, thisMonth, lastMonth, thisYea
   const filtered = useMemo(() => {
     let list = expenses;
     if (catFilter !== "all") list = list.filter((x) => x.category === catFilter);
+    if (receiptFilter === "missing") list = list.filter((x) => !receipts[x.id]);
     if (q.trim()) {
       const s = q.trim().toLowerCase();
       list = list.filter((x) =>
@@ -115,7 +159,9 @@ export default function ExpensesClient({ expenses, thisMonth, lastMonth, thisYea
       );
     }
     return list;
-  }, [expenses, q, catFilter]);
+  }, [expenses, q, catFilter, receiptFilter, receipts]);
+  const yearStart = `${localDateISO().slice(0, 4)}-01-01`;
+  const missingThisYear = expenses.filter((x) => String(x.expense_date).slice(0, 10) >= yearStart && !receipts[x.id]).length;
 
   const profit = Number(revenueThisMonth.s) - Number(thisMonth.s);
   const margin = Number(revenueThisMonth.s) > 0 ? (profit / Number(revenueThisMonth.s)) * 100 : null;
@@ -130,8 +176,8 @@ export default function ExpensesClient({ expenses, thisMonth, lastMonth, thisYea
           </select>
         </label>
         <label className="field">
-          <span>Amount</span>
-          <input type="number" step="0.01" min="0.01" value={form.amount}
+          <span>Total paid, including tax</span>
+          <input id="expense-amount" type="number" step="0.01" min="0.01" value={form.amount}
             onChange={(e) => setForm({ ...form, amount: e.target.value })} required placeholder="45.00" />
         </label>
       </div>
@@ -161,9 +207,33 @@ export default function ExpensesClient({ expenses, thisMonth, lastMonth, thisYea
           </select>
         </label>
         <label className="field">
-          <span>Notes, optional</span>
-          <input value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
+          <span>HST in that total, optional</span>
+          <div className="input-with-action">
+            <input type="number" step="0.01" min="0" value={form.tax_amount}
+              onChange={(e) => setForm({ ...form, tax_amount: e.target.value })} placeholder="0.00" />
+            <button type="button" className="btn btn-ghost btn-sm" disabled={!Number(form.amount)}
+              onClick={() => setForm({ ...form, tax_amount: hstFrom(form.amount) })}
+              title="Work out 13% HST from a tax-included total">13%</button>
+          </div>
         </label>
+      </div>
+      <label className="field">
+        <span>Notes, optional</span>
+        <input value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
+      </label>
+      <div>
+        <span className="field-label">Receipt</span>
+        <Photos
+          key={editing ? `exp-${editing.id}` : "exp-new"}
+          entity="expense"
+          entityId={editing ? editing.id : null}
+          kinds={[["receipt", "Receipt"]]}
+          pending={pendingReceipts}
+          onPending={setPendingReceipts}
+          compact
+          onChange={() => router.refresh()}
+          emptyHint="Keep the receipt with the expense — the CRA asks for it if you claim the HST back."
+        />
       </div>
       <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13.5, cursor: "pointer" }}>
         <input type="checkbox" checked={form.recurring} style={{ width: "auto" }}
@@ -202,6 +272,13 @@ export default function ExpensesClient({ expenses, thisMonth, lastMonth, thisYea
         </Tilt>
       </div>
 
+      {missingThisYear > 0 && receiptFilter !== "missing" && (
+        <div className="notice-line">
+          <IconCamera size={15} />
+          <span>{missingThisYear} expense{missingThisYear === 1 ? "" : "s"} this year {missingThisYear === 1 ? "has" : "have"} no receipt photo.</span>
+          <button type="button" className="link-btn" onClick={() => setReceiptFilter("missing")}>Show {missingThisYear === 1 ? "it" : "them"}</button>
+        </div>
+      )}
       {byCategory.length > 0 && (
         <div className="card" style={{ marginBottom: 16 }}>
           <div className="card-title">Where the money went this month</div>
@@ -220,8 +297,16 @@ export default function ExpensesClient({ expenses, thisMonth, lastMonth, thisYea
           <option value="all">All categories</option>
           {CATEGORIES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
         </select>
+        <select className="inline-select" value={receiptFilter} onChange={(e) => setReceiptFilter(e.target.value)} aria-label="Receipts">
+          <option value="all">With or without receipt</option>
+          <option value="missing">Missing a receipt</option>
+        </select>
         <span style={{ marginLeft: "auto" }} />
-        <button className={"btn btn-sm" + (showForm ? " btn-ghost" : "")} onClick={() => { setShowForm(!showForm); setEditing(null); setForm(BLANK); }}>
+        <input ref={snapRef} type="file" accept="image/*" capture="environment" hidden onChange={onSnap} />
+        <button className="btn btn-ghost btn-sm" type="button" onClick={() => snapRef.current?.click()} disabled={snapping}>
+          <IconCamera size={14} /> {snapping ? "Reading photo…" : "Snap a receipt"}
+        </button>
+        <button className={"btn btn-sm" + (showForm ? " btn-ghost" : "")} onClick={() => { setShowForm(!showForm); setEditing(null); setPendingReceipts([]); setForm(BLANK); }}>
           {showForm ? "Close form" : <><IconPlus size={14} /> Log expense</>}
         </button>
       </div>
@@ -229,7 +314,7 @@ export default function ExpensesClient({ expenses, thisMonth, lastMonth, thisYea
       {showForm && !editing && <div className="card" style={{ marginBottom: 14 }}>{formBody}</div>}
 
       {editing && (
-        <Modal title="Edit expense" onClose={() => { setEditing(null); setForm(BLANK); }}>
+        <Modal title="Edit expense" onClose={() => { setEditing(null); setForm(BLANK); router.refresh(); }}>
           {formBody}
         </Modal>
       )}
@@ -243,7 +328,7 @@ export default function ExpensesClient({ expenses, thisMonth, lastMonth, thisYea
           <div className="table-wrap">
             <table className="dtable">
               <thead>
-                <tr><th>Date</th><th>What</th><th>Category</th><th>Paid with</th><th className="num">Amount</th><th /></tr>
+                <tr><th>Date</th><th>What</th><th>Category</th><th>Receipt</th><th className="num">Amount</th><th /></tr>
               </thead>
               <tbody>
                 {filtered.map((x) => (
@@ -257,12 +342,27 @@ export default function ExpensesClient({ expenses, thisMonth, lastMonth, thisYea
                       <span className="pill pill-wine">{catLabel(x.category)}</span>
                       {x.recurring && <span className="pill pill-gold" style={{ marginLeft: 6 }}>Recurring</span>}
                     </td>
-                    <td>{x.method || <span className="muted">—</span>}</td>
-                    <td className="num"><span className="fig" style={{ fontSize: 17 }}>{money(x.amount)}</span></td>
+                    <td>
+                      {receipts[x.id] ? (
+                        <span className="receipt-cell">
+                          <PhotoThumb id={receipts[x.id].id} alt={`Receipt for ${x.description}`} onClick={() => startEdit(x)} />
+                          {receipts[x.id].n > 1 && <span className="muted">+{receipts[x.id].n - 1}</span>}
+                        </span>
+                      ) : (
+                        <button type="button" className="receipt-missing" onClick={() => startEdit(x)} title="Add the receipt">
+                          <IconCamera size={13} /> Missing
+                        </button>
+                      )}
+                    </td>
+                    <td className="num">
+                      <span className="fig" style={{ fontSize: 17 }}>{money(x.amount)}</span>
+                      {Number(x.tax_amount) > 0 && <div className="sub">HST {money(x.tax_amount)}</div>}
+                      {x.method && <div className="sub">{x.method}</div>}
+                    </td>
                     <td className="num">
                       <MoreMenu label="More for this expense" items={[
                         { label: "Edit expense", onClick: () => startEdit(x) },
-                        { label: "Delete expense", danger: true, onClick: () => removeExpense(x) },
+                        canDelete && { label: "Delete expense", danger: true, onClick: () => removeExpense(x) },
                       ]} />
                     </td>
                   </tr>

@@ -6,6 +6,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { FreshMeter, fmtDate, money, localDateISO } from "./ui";
 import { Modal, toast } from "./client";
+import Photos, { uploadPending, PhotoThumb } from "./Photos";
 
 const VARIETIES = [
   "Rose - Red", "Rose - White", "Rose - Pink", "Calla Lily", "Lily - Oriental",
@@ -17,12 +18,13 @@ const BLANK = {
   intake_date: localDateISO(), source: "",
 };
 
-export default function InventoryClient({ batches, openOrders }) {
+export default function InventoryClient({ batches, openOrders, photos = {} }) {
   const router = useRouter();
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState(null);
   const [confirmId, setConfirmId] = useState(null);
   const [form, setForm] = useState(BLANK);
+  const [pendingPhotos, setPendingPhotos] = useState([]);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -49,10 +51,18 @@ export default function InventoryClient({ batches, openOrders }) {
       isEdit ? { ...form, id: editing.id, edit: true } : form,
       isEdit ? "Batch updated" : "Added to inventory"
     );
+    if (res.ok && !isEdit && pendingPhotos.length) {
+      const d = await res.clone().json().catch(() => ({}));
+      if (d.id) {
+        await uploadPending("inventory", d.id, pendingPhotos);
+        router.refresh();
+      }
+    }
     setSaving(false);
     if (res.ok) {
       setShowForm(false);
       setEditing(null);
+      setPendingPhotos([]);
       setForm(BLANK);
     } else {
       const d = await res.json().catch(() => ({}));
@@ -112,6 +122,20 @@ export default function InventoryClient({ batches, openOrders }) {
             placeholder="Impacts Florals" />
         </label>
       </div>
+      <div>
+        <span className="field-label">Intake photos</span>
+        <Photos
+          key={editing ? `inv-b-${editing.id}` : "inv-b-new"}
+          entity="inventory"
+          entityId={editing ? editing.id : null}
+          kinds={[["intake", "Intake"]]}
+          pending={pendingPhotos}
+          onPending={setPendingPhotos}
+          compact
+          onChange={() => router.refresh()}
+          emptyHint="Photograph the box as it arrives — it's your proof if stems come in damaged and you need a supplier credit."
+        />
+      </div>
       {error && <div className="error-text">{error}</div>}
       <button className="btn" type="submit" disabled={saving}>
         {saving ? "Saving..." : editing ? "Save changes" : "Add to inventory"}
@@ -133,7 +157,7 @@ export default function InventoryClient({ batches, openOrders }) {
       )}
 
       {editing && (
-        <Modal title={`Edit batch — ${editing.variety}`} onClose={() => { setEditing(null); setForm(BLANK); }}>
+        <Modal title={`Edit batch — ${editing.variety}`} onClose={() => { setEditing(null); setForm(BLANK); router.refresh(); }}>
           {formBody}
         </Modal>
       )}
@@ -157,12 +181,19 @@ export default function InventoryClient({ batches, openOrders }) {
                   return (
                     <tr key={item.id} style={active ? undefined : { opacity: 0.6 }}>
                       <td>
+                        <span className="cust-name" style={{ gap: 10 }}>
+                        {photos[item.id] && (
+                          <PhotoThumb id={photos[item.id].id} size={36} alt={`Intake photo of ${item.variety}`} onClick={() => startEdit(item)} />
+                        )}
+                        <span>
                         <span style={{ fontWeight: 650 }}>{item.variety}</span>
                         <div className="sub">
                           In {fmtDate(item.intake_date)}
                           {item.source ? `, from ${item.source}` : ""}
                           {item.unit_cost != null ? `, ${money(item.unit_cost)} a stem` : ""}
                         </div>
+                        </span>
+                        </span>
                       </td>
                       <td>
                         {active ? <FreshMeter intakeDate={item.intake_date} />
@@ -201,6 +232,7 @@ export default function InventoryClient({ batches, openOrders }) {
                             <MoreMenu label={`More for ${item.variety}`} items={[
                               active && { label: "Mark as waste", onClick: () => api("PATCH", { id: item.id, status: "waste" }, "Marked waste") },
                               { label: "Edit batch", onClick: () => startEdit(item) },
+                              { label: photos[item.id] ? "Intake photos" : "Add an intake photo", onClick: () => startEdit(item) },
                               { label: "Delete batch", danger: true, onClick: () => setConfirmId(item.id) },
                             ]} />
                           </span>

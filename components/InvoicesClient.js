@@ -57,6 +57,8 @@ function totalsOf(items, taxRate, discount) {
   return { subtotal, tax, total: taxable + tax };
 }
 
+import Photos, { uploadPending } from "./Photos";
+
 export default function InvoicesClient({ prefill, invoices, customers, orders, defaultTax = 13 }) {
   const router = useRouter();
   const [showForm, setShowForm] = useState(false);
@@ -67,6 +69,8 @@ export default function InvoicesClient({ prefill, invoices, customers, orders, d
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [kindFilter, setKindFilter] = useState("all");
+  const [pendingPhotos, setPendingPhotos] = useState([]);
+  const [photosOnDoc, setPhotosOnDoc] = useState(true);
 
   const [origin, setOrigin] = useState("");
   useEffect(() => { setOrigin(window.location.origin); }, []);
@@ -178,10 +182,18 @@ export default function InvoicesClient({ prefill, invoices, customers, orders, d
       isEdit ? { ...form, id: editing.id, edit: true } : form,
       isEdit ? "Saved" : `${KIND_LABEL[form.kind]} created`
     );
+    if (res.ok && !isEdit && pendingPhotos.length) {
+      const d = await res.clone().json().catch(() => ({}));
+      if (d.id) {
+        await uploadPending("invoice", d.id, pendingPhotos.map((p) => ({ ...p, on_document: photosOnDoc })));
+        router.refresh();
+      }
+    }
     setSaving(false);
     if (res.ok) {
       setShowForm(false);
       setEditing(null);
+      setPendingPhotos([]);
       setForm(blankForm(defaultTax));
     } else {
       const d = await res.json().catch(() => ({}));
@@ -384,6 +396,29 @@ export default function InvoicesClient({ prefill, invoices, customers, orders, d
         <textarea rows={3} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })}
           placeholder={"Please review the quotation details above for accuracy.\nSend Interac e-Transfer to: hello@petaliqueflora.com\nFinal floral requests must be finalized 14 days prior to the event."} />
       </label>
+
+      <div>
+        <span className="field-label">Photos — the inspiration, a mock-up, the venue</span>
+        <Photos
+          key={editing ? `inv-${editing.id}` : "inv-new"}
+          entity="invoice"
+          entityId={editing ? editing.id : null}
+          kinds={[["reference", "Photos"]]}
+          allowDocument
+          pending={pendingPhotos}
+          onPending={setPendingPhotos}
+          compact
+          emptyHint={editing
+            ? "Open a photo and choose “Show on the quote” to put it on the document the customer sees."
+            : "Photos added here can appear on the document the customer opens."}
+        />
+        {!editing && pendingPhotos.length > 0 && (
+          <label className="check-row" style={{ marginTop: 8 }}>
+            <input type="checkbox" checked={photosOnDoc} onChange={(e) => setPhotosOnDoc(e.target.checked)} />
+            <span>Show {pendingPhotos.length === 1 ? "this photo" : "these photos"} on the {KIND_LABEL[form.kind].toLowerCase()}</span>
+          </label>
+        )}
+      </div>
 
       <div className="doc-totals" style={{ maxWidth: "none" }}>
         <div className="trow"><span>Subtotal</span><span>{money(t.subtotal)}</span></div>

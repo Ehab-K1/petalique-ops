@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Modal, toast } from "../client";
 import { send, Opt, Field, Dupes } from "./kit";
+import Photos, { uploadPending } from "../Photos";
 import { INDUSTRIES, LEAD_SOURCES, OCCASIONS, CHANNELS, CONSENT_TYPES } from "@/lib/crm-constants";
 
 const FREQ = ["Weekly", "Every 2 weeks", "Monthly", "Per event", "Seasonal", "One-time"];
@@ -26,13 +27,14 @@ export function blankB2C() {
 }
 
 /* Create or edit a B2B prospect (company + decision-maker) or a B2C lead. */
-export default function LeadForm({ kind, initial, editId, users, onClose }) {
+export default function LeadForm({ kind, initial, editId, users, onClose, initialPhotos }) {
   const router = useRouter();
   const [f, setF] = useState(initial || (kind === "b2b" ? blankB2B() : blankB2C()));
   const [addToPipe, setAddToPipe] = useState(true);
   const [dupes, setDupes] = useState([]);
   const [force, setForce] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [photos, setPhotos] = useState(initialPhotos || []);
   const timer = useRef(null);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const setC = (k) => (e) => setF({ ...f, contact: { ...f.contact, [k]: e.target.value } });
@@ -69,6 +71,9 @@ export default function LeadForm({ kind, initial, editId, users, onClose }) {
       return;
     }
     if (r.ok) {
+      if (!editId && photos.length && r.data?.id) {
+        await uploadPending(kind === "b2b" ? "account" : "contact", r.data.id, photos);
+      }
       toast(editId ? "Saved" : addToPipe ? "Added — and placed in the pipeline with a first task" : "Added");
       router.refresh();
       onClose(r.data);
@@ -80,6 +85,13 @@ export default function LeadForm({ kind, initial, editId, users, onClose }) {
   return (
     <Modal title={editId ? "Edit" : kind === "b2b" ? "New business prospect" : "New B2C lead"} onClose={() => onClose()}>
       <form className="stack" onSubmit={submit}>
+        {!editId && photos.length > 0 && (
+          <div className="scan-strip">
+            <Photos entity={kind === "b2b" ? "account" : "contact"} entityId={null} kinds={[["card", "Business card"]]}
+              pending={photos} onPending={setPhotos} compact />
+            <span className="muted">The card photo is saved with the lead. Open it to check the details against the card.</span>
+          </div>
+        )}
         <Dupes list={dupes} />
         {kind === "b2b" ? (
           <>

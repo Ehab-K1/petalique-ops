@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { db, invoiceTotals } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
+import { runHousekeeping } from "@/lib/housekeeping";
 
 /*
  * Everything that needs a human's attention, in one feed — powers the bell
@@ -67,6 +68,28 @@ export async function GET() {
       title: `${agingStock[0].c} stem batch${agingStock[0].c === 1 ? "" : "es"} at 7+ days`,
       sub: "use or discount before they wilt",
     });
+  }
+
+  /* ---- v4 Sales CRM: my follow-ups, renewals, POs to review ---- */
+  if (globalThis.__pfSchemaReady4) {
+    // lazy fallback for the daily cron — throttled to once an hour across all users
+    runHousekeeping(sql).catch((e) => console.error("housekeeping", e));
+    const [myTasks, renewals, poReview, expiring] = await Promise.all([
+      sql`SELECT COUNT(*) FILTER (WHERE due_date < CURRENT_DATE)::int AS overdue,
+                 COUNT(*) FILTER (WHERE due_date = CURRENT_DATE)::int AS today
+          FROM tasks WHERE deleted_at IS NULL AND status = 'open' AND (assignee_id = ${user.id} OR assignee_id IS NULL)`,
+      sql`SELECT c.id, c.title, a.name, COALESCE(c.renewal_date, c.end_date) AS d FROM contracts c JOIN accounts a ON a.id = c.account_id
+          WHERE c.deleted_at IS NULL AND c.status = 'renewal_due' ORDER BY d LIMIT 5`,
+      sql`SELECT COUNT(*)::int AS c FROM purchase_orders WHERE deleted_at IS NULL AND status = 'review'`,
+      sql`SELECT id, number, customer_name, due_date FROM invoices WHERE deleted_at IS NULL AND kind = 'quote'
+          AND status IN ('draft','sent') AND due_date BETWEEN CURRENT_DATE AND CURRENT_DATE + 3 ORDER BY due_date LIMIT 5`,
+    ]);
+    const t = myTasks[0];
+    if (t.overdue > 0) items.unshift({ kind: "overdue", href: "/crm/tasks", title: `${t.overdue} overdue follow-up${t.overdue === 1 ? "" : "s"}`, sub: "calls, quotes and cadence steps waiting on you" });
+    if (t.today > 0) items.unshift({ kind: "today", href: "/crm/tasks", title: `${t.today} follow-up${t.today === 1 ? "" : "s"} due today`, sub: "open your task list" });
+    for (const c of renewals) items.push({ kind: "invoice", href: `/crm/contracts?open=${c.id}`, title: `Renewal due — ${c.name}`, sub: `${c.title} · ${String(c.d).slice(0, 10)}` });
+    if (poReview[0].c > 0) items.push({ kind: "today", href: "/crm/contracts?tab=pos&status=review", title: `${poReview[0].c} recurring PO${poReview[0].c === 1 ? "" : "s"} to review`, sub: "check quantity, capacity and stock, then approve" });
+    for (const q of expiring) items.push({ kind: "invoice", href: `/invoices?open=${q.id}`, title: `Quote expiring — ${q.number}`, sub: `${q.customer_name} · valid until ${String(q.due_date).slice(0, 10)}` });
   }
 
   return NextResponse.json({

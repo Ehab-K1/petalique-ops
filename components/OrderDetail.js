@@ -128,6 +128,8 @@ export default function OrderDetail({ order, payments, invoices, activity, custo
             <StatusPill status={order.status} />
             {order.source === "webform" && <span className="pill pill-gold">Web form</span>}
             {order.source === "invoice" && <span className="pill pill-gold">From invoice</span>}
+            {order.opportunity_id && <Link href={`/crm/opportunities/${order.opportunity_id}`} className="pill pill-gold">Sales deal →</Link>}
+            {order.po_id && <Link href={`/crm/po/${order.po_id}`} className="pill pill-gold">PO →</Link>}
           </div>
           <div className="detail-sub">
             {isPickup ? "Pickup" : "Delivery"} · {fmtDateLong(order.delivery_date)}

@@ -80,6 +80,7 @@ export default function TeamClient({ users, me }) {
               <span>Role</span>
               <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
                 <option value="staff">Staff</option>
+                <option value="manager">Sales manager</option>
                 <option value="admin">Admin</option>
               </select>
             </label>
@@ -126,6 +127,7 @@ export default function TeamClient({ users, me }) {
                   onChange={(e) => api("PATCH", { id: u.id, role: e.target.value }, "Role updated")}
                 >
                   <option value="staff">staff</option>
+                  <option value="manager">manager</option>
                   <option value="admin">admin</option>
                 </select>
               ) : (

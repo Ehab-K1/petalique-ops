@@ -6,10 +6,13 @@ import { useEffect, useState } from "react";
 import { BloomMark } from "./ui";
 import CommandPalette from "./CommandPalette";
 import NotificationBell from "./NotificationBell";
+import LiveSync from "./LiveSync";
 import {
   IconDashboard, IconFlower, IconFile, IconBanknote, IconUsers, IconUser,
   IconLeaf, IconClipboard, IconReceipt, IconChart, IconSettings,
   IconExternal, IconLogout, IconPlus,
+  IconTarget, IconKanban, IconHeart, IconContacts, IconActivity, IconChecklist,
+  IconSignature, IconCalculator,
 } from "./icons";
 
 const GROUPS = [
@@ -23,6 +26,19 @@ const GROUPS = [
       { href: "/orders", label: "Orders", icon: IconFlower },
       { href: "/invoices", label: "Invoices & quotes", icon: IconFile },
       { href: "/payments", label: "Payments", icon: IconBanknote },
+    ],
+  },
+  {
+    label: "Sales CRM",
+    links: [
+      { href: "/crm", label: "Sales Overview", icon: IconTarget, exact: true },
+      { href: "/crm/b2b", label: "B2B Pipeline", icon: IconKanban },
+      { href: "/crm/b2c", label: "B2C Pipeline", icon: IconHeart },
+      { href: "/crm/leads", label: "Leads & Prospects", icon: IconContacts, also: ["/crm/accounts", "/crm/contacts", "/crm/opportunities"] },
+      { href: "/crm/activities", label: "Outreach & Activities", icon: IconActivity },
+      { href: "/crm/tasks", label: "Tasks & Follow-ups", icon: IconChecklist },
+      { href: "/crm/contracts", label: "Contracts & POs", icon: IconSignature, also: ["/crm/po"] },
+      { href: "/crm/pricing", label: "Pricing & Profitability", icon: IconCalculator },
     ],
   },
   {
@@ -51,6 +67,10 @@ const GROUPS = [
 ];
 
 const QUICK_ADD = [
+  { href: "/crm/leads?new=b2b", label: "New B2B prospect", icon: IconContacts },
+  { href: "/crm/leads?new=b2c", label: "New B2C lead", icon: IconHeart },
+  { href: "/crm/activities?new=1", label: "Log a call / message", icon: IconActivity },
+  { href: "/crm/tasks?new=1", label: "New task", icon: IconChecklist },
   { href: "/orders?new=1", label: "New order", icon: IconFlower },
   { href: "/invoices?new=1", label: "New invoice / quote", icon: IconFile },
   { href: "/payments?new=1", label: "Record payment", icon: IconBanknote },
@@ -84,8 +104,12 @@ export default function Nav({ user }) {
     router.refresh();
   }
 
-  function isActive(href) {
-    if (href === "/") return pathname === "/";
+  function isActive(href, exact, also) {
+    if (also && also.some((p) => pathname.startsWith(p))) return true;
+    if (href === "/" || exact) {
+      if (href === "/crm") return pathname === "/crm" || ["/crm/team", "/crm/retention", "/crm/reports", "/crm/settings"].some((p) => pathname.startsWith(p));
+      return pathname === href;
+    }
     return pathname === href || pathname.startsWith(href + "/");
   }
 
@@ -109,7 +133,7 @@ export default function Nav({ user }) {
                 const Ic = l.icon;
                 return (
                   <Link key={l.href} href={l.href}
-                    className={"side-link" + (isActive(l.href) ? " active" : "")}>
+                    className={"side-link" + (isActive(l.href, l.exact, l.also) ? " active" : "")}>
                     <span className="side-icon"><Ic size={16} /></span>
                     {l.label}
                   </Link>
@@ -183,6 +207,7 @@ export default function Nav({ user }) {
             </>
           )}
         </div>
+        <LiveSync />
         <NotificationBell />
       </header>
 

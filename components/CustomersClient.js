@@ -1,5 +1,7 @@
 "use client";
 
+import { CATEGORY_LABEL } from "@/lib/crm-constants";
+
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -184,6 +186,8 @@ export default function CustomersClient({ customers }) {
                 <div className="row-title">
                   <Link href={`/customers/${c.id}`} className="link-green">{c.name}</Link>
                   {c.company ? <span className="muted"> · {c.company}</span> : null}
+                  {c.category && <span className="pill pill-gold" style={{ marginLeft: 6 }}>{CATEGORY_LABEL[c.category] || c.category}</span>}
+                  {c.consent_type === "unsubscribed" && <span className="pill pill-rust" style={{ marginLeft: 6 }}>Do not market</span>}
                 </div>
                 <div className="row-sub">
                   {[c.phone, c.email].filter(Boolean).join(" · ") || "No contact info"}

@@ -10,6 +10,7 @@ const KIND_LABEL = { invoice: "Invoice", quote: "Quotation" };
 const STATUS_STYLE = {
   draft: "pill-gray", sent: "pill-amber", accepted: "pill-wine",
   partial: "pill-amber", paid: "pill-green", void: "pill-rust",
+  declined: "pill-gray", expired: "pill-gray",
 };
 const METHODS = [["cash", "Cash"], ["e_transfer", "E-transfer"], ["card", "Card"], ["paypal", "PayPal"], ["other", "Other"]];
 
@@ -17,7 +18,7 @@ function blankForm(defaultTax) {
   return {
     kind: "invoice",
     customer_id: "", customer_name: "", customer_email: "", customer_phone: "", customer_address: "",
-    order_id: "",
+    order_id: "", opportunity_id: "",
     items: [{ section: "", name: "", detail: "", qty: 1, price: "" }],
     tax_rate: defaultTax, discount: 0,
     issue_date: new Date().toISOString().slice(0, 10),
@@ -44,7 +45,7 @@ function totalsOf(items, taxRate, discount) {
   return { subtotal, tax, total: taxable + tax };
 }
 
-export default function InvoicesClient({ invoices, customers, orders, defaultTax = 13 }) {
+export default function InvoicesClient({ prefill, invoices, customers, orders, defaultTax = 13 }) {
   const router = useRouter();
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState(null);
@@ -72,6 +73,20 @@ export default function InvoicesClient({ invoices, customers, orders, defaultTax
           f.customer_id = c.id; f.customer_name = c.name;
           f.customer_email = c.email || ""; f.customer_phone = c.phone || "";
         }
+      }
+      // ?opportunity=ID — quote straight from a sales deal, details pre-filled
+      if (prefill) {
+        f.kind = n === "1" ? f.kind : "quote";
+        f.opportunity_id = prefill.opportunity_id;
+        f.customer_id = prefill.customer_id || f.customer_id;
+        f.customer_name = prefill.customer_name || f.customer_name;
+        f.customer_email = prefill.customer_email || f.customer_email;
+        f.customer_phone = prefill.customer_phone || f.customer_phone;
+        f.customer_address = prefill.customer_address || f.customer_address;
+        f.event_date = prefill.event_date || "";
+        f.due_date = prefill.valid_until || "";
+        f.deposit_pct = prefill.deposit_pct ?? f.deposit_pct;
+        if (prefill.items?.length) f.items = prefill.items;
       }
       setForm(f);
       setShowForm(true);
@@ -171,6 +186,7 @@ export default function InvoicesClient({ invoices, customers, orders, defaultTax
       customer_phone: inv.customer_phone || "",
       customer_address: inv.customer_address || "",
       order_id: inv.order_id || "",
+      opportunity_id: inv.opportunity_id || "",
       items: Array.isArray(inv.items) && inv.items.length
         ? inv.items.map(normalizeItem)
         : [{ section: "", name: "", detail: "", qty: 1, price: "" }],
@@ -480,7 +496,7 @@ export default function InvoicesClient({ invoices, customers, orders, defaultTax
                   value={inv.status}
                   onChange={(e) => api("PATCH", { id: inv.id, status: e.target.value }, "Status updated")}
                 >
-                  {["draft", "sent", ...(inv.kind === "quote" ? ["accepted"] : ["partial"]), "paid", "void"].map((s) => (
+                  {(inv.kind === "quote" ? ["draft", "sent", "accepted", "declined", "expired", "void"] : ["draft", "sent", "partial", "paid", "void"]).map((s) => (
                     <option key={s} value={s}>{s}</option>
                   ))}
                 </select>
@@ -496,6 +512,9 @@ export default function InvoicesClient({ invoices, customers, orders, defaultTax
                     Convert to invoice
                   </button>
                 )}
+                {inv.opportunity_id ? (
+                  <Link href={`/crm/opportunities/${inv.opportunity_id}`} className="pill pill-gold">Deal →</Link>
+                ) : null}
                 {inv.order_id ? (
                   <Link href={`/orders/${inv.order_id}`} className="pill pill-green">Order #{inv.order_id} →</Link>
                 ) : (

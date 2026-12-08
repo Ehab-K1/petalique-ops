@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { logActivity } from "@/lib/activity";
 import { findOrCreateCustomer } from "@/lib/sync";
+import { getCrmSettings } from "@/lib/db";
+import { leadFromWebOrder } from "@/lib/crm";
 
 // Public endpoint — no login required. This powers the shareable customer order form.
 export async function POST(request) {
@@ -38,6 +40,15 @@ export async function POST(request) {
 
     const sql = await db();
 
+    // Same submission arriving twice (double-tap, flaky mobile network) → return the first result.
+    // (only once the v4 columns exist — the form keeps working on the old schema too)
+    const crmReady = !!globalThis.__pfSchemaReady4;
+    const submissionKey = crmReady ? String(b.submission_key || "").replace(/[^a-zA-Z0-9-]/g, "").slice(0, 64) || null : null;
+    if (submissionKey) {
+      const [seen] = await sql`SELECT id FROM orders WHERE submission_key = ${submissionKey}`;
+      if (seen) return NextResponse.json({ ok: true, id: seen.id, duplicate: true });
+    }
+
     const addonsList = Array.isArray(b.addons) ? b.addons.map(String).filter(Boolean) : [];
     if (b.addons_other) addonsList.push(`Other: ${String(b.addons_other).trim()}`);
     const addonsStr = addonsList.join(", ").slice(0, 400);
@@ -62,7 +73,31 @@ export async function POST(request) {
       name: b.customer_name, phone: b.phone, email: b.email,
     });
 
-    const rows = await sql`
+    const rows = crmReady ? await sql`
+      INSERT INTO orders (customer_id, customer_name, phone, email, order_type, items_desc,
+                          delivery_date, delivery_time, address, payment_status, total, notes,
+                          fulfillment_type, occasion, source, status,
+                          product_types, quantity, addons, preferred_contact, marketing_optin, submission_key)
+      VALUES (${customerId},
+              ${String(b.customer_name).trim().slice(0, 120)},
+              ${String(b.phone || "").trim().slice(0, 40)},
+              ${String(b.email || "").trim().slice(0, 120)},
+              ${"retail"},
+              ${itemsDesc},
+              ${b.delivery_date},
+              ${String(b.delivery_time || "").slice(0, 20)},
+              ${fulfillment === "delivery" ? String(b.address || "").trim().slice(0, 300) : ""},
+              ${"unpaid"}, ${0},
+              ${notes},
+              ${fulfillment},
+              ${String(b.occasion || "").trim().slice(0, 60)},
+              ${"webform"}, ${"pending"},
+              ${productTypesStr}, ${String(b.quantity).trim().slice(0, 60)},
+              ${addonsStr}, ${String(b.preferred_contact).trim().slice(0, 60)},
+              ${b.marketing_optin === true}, ${submissionKey})
+      ON CONFLICT (submission_key) WHERE submission_key IS NOT NULL DO NOTHING
+      RETURNING id`
+      : await sql`
       INSERT INTO orders (customer_id, customer_name, phone, email, order_type, items_desc,
                           delivery_date, delivery_time, address, payment_status, total, notes,
                           fulfillment_type, occasion, source, status,
@@ -85,8 +120,21 @@ export async function POST(request) {
               ${addonsStr}, ${String(b.preferred_contact).trim().slice(0, 60)},
               ${b.marketing_optin === true})
       RETURNING id`;
+    if (!rows[0]) {
+      const [seen] = await sql`SELECT id FROM orders WHERE submission_key = ${submissionKey}`;
+      return NextResponse.json({ ok: true, id: seen?.id, duplicate: true });
+    }
     await logActivity(sql, null, "created", "order", rows[0].id,
       `web form inquiry #${rows[0].id} — ${String(b.customer_name).trim().slice(0, 120)}`);
+    // The inquiry also becomes a B2C lead + deal in the sales pipeline (linked to
+    // this same order, so nothing is entered twice). A CRM hiccup must never
+    // lose the customer's order, so it is isolated.
+    if (crmReady) try {
+      const crm = await getCrmSettings(sql);
+      await leadFromWebOrder(sql, crm, rows[0].id, b);
+    } catch (e) {
+      console.error("web inquiry → CRM lead failed (order kept)", e);
+    }
     return NextResponse.json({ ok: true, id: rows[0].id });
   } catch (err) {
     console.error("public order error", err);

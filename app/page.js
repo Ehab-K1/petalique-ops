@@ -39,6 +39,13 @@ const ENTITY_HREF = {
   expense: () => "/expenses",
   catalog: () => "/settings",
   settings: () => "/settings",
+  opportunity: (id) => `/crm/opportunities/${id}`,
+  account: (id) => (id ? `/crm/accounts/${id}` : "/crm/leads"),
+  contact: (id) => (id ? `/crm/contacts/${id}` : "/crm/leads"),
+  sales_activity: () => "/crm/activities",
+  contract: (id) => `/crm/contracts?open=${id}`,
+  purchase_order: (id) => `/crm/po/${id}`,
+  report: () => "/crm/reports",
 };
 
 export default async function Dashboard() {
@@ -179,6 +186,20 @@ export default async function Dashboard() {
     { label: "Pickup", value: Number(fulfillment.find((f) => f.fulfillment_type === "pickup")?.c || 0) },
   ];
 
+  // Sales at a glance (v4) — the same numbers the Sales CRM pages show
+  let sales = null;
+  if (globalThis.__pfSchemaReady4) {
+    const [s] = await sql`SELECT
+        (SELECT COUNT(*)::int FROM tasks WHERE deleted_at IS NULL AND status = 'open' AND due_date <= CURRENT_DATE
+           AND (assignee_id = ${user.id} OR assignee_id IS NULL)) AS my_tasks,
+        (SELECT COUNT(*)::int FROM opportunities WHERE deleted_at IS NULL AND status = 'open') AS open_deals,
+        (SELECT COALESCE(SUM(value),0) FROM opportunities WHERE deleted_at IS NULL AND status = 'open')::numeric AS open_value,
+        (SELECT COALESCE(SUM(value),0) FROM opportunities WHERE deleted_at IS NULL AND status = 'won'
+           AND won_at >= date_trunc('month', CURRENT_DATE))::numeric AS won_month,
+        (SELECT COUNT(*)::int FROM opportunities WHERE deleted_at IS NULL AND status = 'open' AND stage IN ('new_inquiry','new_prospect')) AS new_leads`;
+    sales = s;
+  }
+
   const today = new Date().toISOString().slice(0, 10);
   const hasAlerts = overdue[0].c > 0 || dueToday[0].c > 0 || aging[0].c > 0;
   const avgOrder = thisMonth[0].c > 0 ? Number(thisMonth[0].rev) / thisMonth[0].c : 0;
@@ -212,6 +233,17 @@ export default async function Dashboard() {
             {aging[0].c > 0 && (
               <p><Link href="/inventory" style={{ textDecoration: "underline" }}>{aging[0].c} stem batch{aging[0].c === 1 ? "" : "es"} at 7+ days old. Use or discount now →</Link></p>
             )}
+          </div>
+        )}
+
+        {sales && (
+          <div className="card" style={{ padding: 0, marginBottom: 16 }}>
+            <div className="ladder">
+              <Link href="/crm/tasks"><div className="l-label">My follow-ups due</div><div className="l-value" style={sales.my_tasks ? { color: "var(--rust)" } : undefined}>{sales.my_tasks}</div><div className="l-note">today &amp; overdue</div></Link>
+              <Link href="/crm/b2c"><div className="l-label">New leads waiting</div><div className="l-value">{sales.new_leads}</div><div className="l-note">not contacted yet</div></Link>
+              <Link href="/crm"><div className="l-label">Open pipeline</div><div className="l-value">{money(sales.open_value)}</div><div className="l-note">{sales.open_deals} deals</div></Link>
+              <Link href="/crm"><div className="l-label">Won this month</div><div className="l-value">{money(sales.won_month)}</div><div className="l-note">closed-won deal value</div></Link>
+            </div>
           </div>
         )}
 

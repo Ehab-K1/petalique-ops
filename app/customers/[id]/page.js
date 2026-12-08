@@ -4,6 +4,9 @@ import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { db, invoiceTotals } from "@/lib/db";
 import CustomerDetail from "@/components/CustomerDetail";
+import CustomerCrm from "@/components/crm/CustomerCrm";
+import { getBusiness } from "@/lib/db";
+import { loadTimeline } from "@/lib/crm-queries";
 
 export const dynamic = "force-dynamic";
 
@@ -71,6 +74,39 @@ export default async function CustomerDetailPage({ params }) {
   };
 
   const invoicesWithTotals = invoices.map((inv) => ({ ...inv, computed_total: invoiceTotals(inv).total }));
+
+  // v4 relationship view: retention metrics, preferences, occasions, open deals
+  const completed = orders.filter((o) => o.status !== "cancelled");
+  const dates = completed.map((o) => new Date(o.delivery_date).getTime()).filter((t) => !isNaN(t)).sort((a, b) => a - b);
+  const gaps = dates.slice(1).map((t, i) => (t - dates[i]) / 86400000);
+  const outstanding = invoicesWithTotals.filter((i) => i.kind === "invoice" && !["void", "paid"].includes(i.status))
+    .reduce((s, i) => s + Math.max(0, i.computed_total - payments.filter((p) => p.invoice_id === i.id).reduce((t, p) => t + Number(p.amount), 0)), 0)
+    + orders.filter((o) => !o.deleted_at && o.status !== "cancelled" && o.payment_status !== "paid"
+        && !invoices.some((i) => i.order_id === o.id && i.kind === "invoice"))
+      .reduce((s, o) => s + Math.max(0, Number(o.total || 0) - payments.filter((p) => p.order_id === o.id).reduce((t, p) => t + Number(p.amount), 0)), 0);
+  const crmStats = {
+    ltv: completed.reduce((s, o) => s + Number(o.total || 0), 0),
+    completedCount: orders.filter((o) => ["delivered", "picked_up"].includes(o.status)).length,
+    bookedCount: completed.length,
+    avg: completed.length ? completed.reduce((s, o) => s + Number(o.total || 0), 0) / completed.length : 0,
+    first: dates.length ? new Date(dates[0]).toISOString().slice(0, 10) : null,
+    last: dates.length ? new Date(dates[dates.length - 1]).toISOString().slice(0, 10) : null,
+    avgGapDays: gaps.length ? Math.round(gaps.reduce((a, b) => a + b, 0) / gaps.length) : null,
+    outstanding,
+  };
+  let crmData = { opps: [], tasks: [], activities: [] };
+  if (globalThis.__pfSchemaReady4) {
+    const [opps, tasks, activities] = await Promise.all([
+      sql`SELECT o.*, u.name AS owner_name FROM opportunities o LEFT JOIN users u ON u.id = o.owner_id
+          WHERE o.customer_id = ${id} AND o.deleted_at IS NULL ORDER BY o.status = 'open' DESC, o.created_at DESC LIMIT 20`,
+      sql`SELECT t.*, u.name AS assignee_name FROM tasks t LEFT JOIN users u ON u.id = t.assignee_id
+          WHERE t.customer_id = ${id} AND t.status IN ('open','paused') AND t.deleted_at IS NULL ORDER BY t.due_date LIMIT 20`,
+      loadTimeline(sql, { customerId: id }, 30),
+    ]);
+    crmData = { opps, tasks, activities };
+  }
+  const users = await sql`SELECT id, name FROM users ORDER BY name`;
+  const business = await getBusiness(sql);
   const plain = (x) => JSON.parse(JSON.stringify(x));
 
   return (
@@ -87,6 +123,9 @@ export default async function CustomerDetailPage({ params }) {
           stats={plain(stats)}
           isAdmin={user.role === "admin"}
         />
+        <CustomerCrm customer={plain(customer)} stats={plain(crmStats)} orders={plain(orders)}
+          opps={plain(crmData.opps)} tasks={plain(crmData.tasks)} activities={plain(crmData.activities)}
+          users={plain(users)} business={plain(business)} me={{ id: user.id, name: user.name }} />
       </div>
     </>
   );

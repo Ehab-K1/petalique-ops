@@ -3,11 +3,22 @@ import { db } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
 import { logActivity } from "@/lib/activity";
 import { syncOrderPayment, syncInvoicePayment, paymentCustomerId } from "@/lib/sync";
+import { syncOppFromOrder } from "@/lib/crm";
 
-/* After any payment change, re-derive the status of everything it touches. */
+/* After any payment change, re-derive the status of everything it touches —
+ * invoice → order → the sales deal (a deposit confirms a B2C booking). */
 async function resync(sql, { order_id, invoice_id }) {
   if (invoice_id) await syncInvoicePayment(sql, invoice_id); // also syncs its linked order
   if (order_id) await syncOrderPayment(sql, order_id);
+  try {
+    if (!globalThis.__pfSchemaReady4) return;
+    const ids = new Set([order_id].filter(Boolean));
+    if (invoice_id) {
+      const [i] = await sql`SELECT order_id FROM invoices WHERE id = ${invoice_id}`;
+      if (i?.order_id) ids.add(i.order_id);
+    }
+    for (const id of ids) await syncOppFromOrder(sql, null, id);
+  } catch (e) { console.error("payment → pipeline sync failed", e); }
 }
 
 export async function POST(request) {

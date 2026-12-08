@@ -26,9 +26,13 @@ export default function NotificationBell() {
     timer.current = setInterval(load, 60000);
     const onFocus = () => load();
     window.addEventListener("focus", onFocus);
+    window.addEventListener("pf-data-changed", onFocus); // LiveSync: something changed → refresh the bell too
+    window.addEventListener("pf-local-write", onFocus);
     return () => {
       clearInterval(timer.current);
       window.removeEventListener("focus", onFocus);
+      window.removeEventListener("pf-data-changed", onFocus);
+      window.removeEventListener("pf-local-write", onFocus);
     };
   }, []);
 

@@ -1,10 +1,67 @@
-# Petalique Ops — Studio OS (v3)
+# Petalique Ops — Studio OS (v4)
 
 The operations system for Petalique Flora: a connected CRM, order pipeline, invoicing,
 payments ledger, inventory, reporting, and a public order form — in one Next.js app.
 Runs on free tiers: **Vercel** (hosting) + **Neon** (Postgres).
 
-## What v3 adds (the "everything talks to everything" release)
+## What v4 adds — Sales CRM
+
+A sales layer on top of the operations app, sharing the same customers, orders,
+invoices and payments (nothing is entered twice).
+
+- **Two pipelines.** B2B (planners, venues, hotels, offices, retailers → standing
+  orders) and B2C (weddings, events, occasions → deposited orders). Kanban with
+  drag-and-drop *and* a keyboard-accessible stage menu, table view, filters,
+  per-stage totals, weighted values. Every deal always has an owner, a stage, a value
+  and a dated next step.
+- **Leads & prospects.** Businesses (with decision-makers) and people, grid/table,
+  assign/archive, live duplicate checks, CSV import (ZoomInfo / Apollo / sheets) with
+  column mapping, preview, duplicate detection and a summary before anything is saved.
+- **Profiles.** Account, contact and deal pages with quick actions (log call, task,
+  email draft, note, book meeting, quote, profit check), timelines, quotes, invoices,
+  orders, payments and contracts.
+- **Web form → pipeline.** Each public order-form submission also becomes a B2C lead +
+  deal linked to that order. A per-form submission key means a double-tap or retry
+  never creates two orders.
+- **Outreach.** Calls / DMs / emails / meetings with outcomes; logging one ticks off the
+  task it fulfils and schedules the next follow-up. Cadences (default B2B and B2C,
+  editable, business-day aware) become dated tasks, pause automatically when a meeting
+  is booked, the deal closes, or the contact opts out (CASL).
+- **Tasks.** Today / overdue / upcoming / done, call and email queues, list and calendar;
+  meetings and deadlines also show on the Planner (same rows, so never duplicated).
+- **Quote → order → invoice.** Accepting a quote or winning a deal creates the customer,
+  order and (optionally) invoice once — guarded by a row claim plus idempotency keys.
+  Order and payment changes flow back into the deal's stage.
+- **Contracts & POs.** Terms, renewals and agreed prices (which pre-fill quotes and POs);
+  purchase orders with a 4-point review before approval creates the order + invoice;
+  weekly / bi-weekly / monthly recurring POs generated ahead as drafts, never twice.
+- **Pricing & profitability.** Calculator for retail / event / corporate / wholesale:
+  revenue before tax, COGS, gross profit and margin, per-unit profit, break-even and
+  target-margin price, volume-tier effects, wastage; margin warnings never block quoting.
+  Estimated vs actual gross profit is tracked on POs.
+- **Sales overview, team & reports.** Targets, attainment, forecast, weighted pipeline,
+  activity, conversion, cycle time, lost reasons; closed-won / booked / invoiced /
+  collected are shown as separate measures and never summed. Team targets (daily →
+  yearly), per-person dashboards, retention lists, and 16 sales reports with
+  permission-checked CSV export.
+- **Live sync.** A Postgres trigger bumps a per-table counter on every write; open pages
+  poll one tiny endpoint and re-render in place when anything changed (instantly across
+  tabs via BroadcastChannel). Polling slows when idle and pauses after 10 minutes so the
+  database can sleep.
+- **Roles.** Admin (owner), Manager, Staff — enforced in every API route, not just the UI.
+
+### Operational notes
+
+- Schema changes are additive and run once per schema version (`lib/crm-schema.js`,
+  `CRM_SCHEMA_VERSION`). Bump the version when adding to it.
+- Daily upkeep (`/api/cron/daily`, see `vercel.json`): occasion reminders, renewals,
+  recurring POs, overdue PO payments, seasonal campaign prompts. It also runs lazily at
+  most once an hour while the app is open. Set `CRON_SECRET` in Vercel.
+- Nothing is ever sent to customers automatically — cadences create tasks and drafts.
+- Tests: `npm test` (pricing, dates, CSV, permissions). End-to-end against a local
+  database: `scripts/neon-local.mjs` + `npm run test:e2e`.
+
+## What v3 added (the "everything talks to everything" release)
 
 - **Connected records.** Every order, invoice and payment links to a customer record,
   created or matched automatically (by phone → email → name) — including web form

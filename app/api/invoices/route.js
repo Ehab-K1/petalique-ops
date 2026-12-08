@@ -4,6 +4,36 @@ import { db, invoiceTotals } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
 import { logActivity } from "@/lib/activity";
 import { findOrCreateCustomer, syncOrderPayment } from "@/lib/sync";
+import { changeStage, convertOpportunity } from "@/lib/crm";
+import { stageIndex } from "@/lib/crm-constants";
+import { todayISO, addDays } from "@/lib/dates";
+
+/* Keep a quote's sales deal in step: sent → Quote/Proposal Sent, accepted → won + order. */
+async function syncQuoteToDeal(sql, user, invoiceId) {
+  try {
+    const [q] = await sql`SELECT id, kind, status, opportunity_id, order_id FROM invoices WHERE id = ${invoiceId}`;
+    if (!q?.opportunity_id || q.kind !== "quote") return null;
+    const [opp] = await sql`SELECT * FROM opportunities WHERE id = ${q.opportunity_id} AND deleted_at IS NULL`;
+    if (!opp) return null;
+    if (!opp.quote_id || q.status === "accepted") await sql`UPDATE opportunities SET quote_id = ${q.id} WHERE id = ${opp.id}`;
+    if (q.status === "sent" && opp.status === "open") {
+      const target = opp.pipeline === "b2b" ? "proposal_sent" : "quote_sent";
+      if (stageIndex(opp.pipeline, opp.stage) < stageIndex(opp.pipeline, target)) await changeStage(sql, user, opp, target);
+      // a quote that's out needs chasing
+      const due = addDays(todayISO(), 2);
+      await sql`INSERT INTO tasks (title, type, due_date, assignee_id, opportunity_id, account_id, contact_id, customer_id, dedupe_key, created_by)
+        VALUES ('Follow up on the quote', 'quote_follow_up', ${due}, ${opp.owner_id}, ${opp.id},
+                ${opp.account_id}, ${opp.contact_id}, ${opp.customer_id}, ${"quote-follow:" + q.id}, ${user?.id || null})
+        ON CONFLICT (dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING`;
+    }
+    if (q.status === "accepted" && opp.status !== "lost") {
+      return await convertOpportunity(sql, user, opp.id, { quoteId: q.id });
+    }
+  } catch (err) {
+    console.error("quote → deal sync failed", err);
+  }
+  return null;
+}
 
 // DATE columns read from raw Postgres rows arrive as JS Date objects, and
 // String(dateObject).slice(0,10) silently produces garbage. Normalize first.
@@ -64,7 +94,7 @@ export async function POST(request) {
       VALUES (${number}, ${kind}, ${"draft"}, ${o.customer_id}, ${o.customer_name},
               ${o.email || ""}, ${o.phone || ""}, ${o.address || ""}, ${o.id},
               ${JSON.stringify(items)}, ${0}, ${0},
-              ${new Date().toISOString().slice(0, 10)}, ${toISODate(o.delivery_date) || null},
+              ${todayISO()}, ${toISODate(o.delivery_date) || null},
               ${""}, ${0}, ${""}, ${token})
       RETURNING id, number, token`;
     await logActivity(sql, user, "created", "invoice", rows[0].id,
@@ -93,7 +123,7 @@ export async function POST(request) {
   const rows = await sql`
     INSERT INTO invoices (number, kind, status, customer_id, customer_name, customer_email,
                           customer_phone, customer_address, order_id, items, tax_rate, discount,
-                          issue_date, due_date, event_date, deposit_pct, notes, token)
+                          issue_date, due_date, event_date, deposit_pct, notes, token, opportunity_id)
     VALUES (${number}, ${kind}, ${"draft"},
             ${customerId},
             ${String(b.customer_name).trim()},
@@ -104,15 +134,20 @@ export async function POST(request) {
             ${JSON.stringify(items)},
             ${Number(b.tax_rate) || 0},
             ${Number(b.discount) || 0},
-            ${b.issue_date || new Date().toISOString().slice(0, 10)},
+            ${b.issue_date || todayISO()},
             ${b.due_date || null},
             ${String(b.event_date || "").trim().slice(0, 120)},
             ${Number(b.deposit_pct) || 0},
             ${String(b.notes || "").trim()},
-            ${token})
+            ${token}, ${b.opportunity_id ? parseInt(b.opportunity_id, 10) : null})
     RETURNING id, number, token`;
   await logActivity(sql, user, "created", "invoice", rows[0].id,
     `created ${number} for ${String(b.customer_name).trim()}`);
+  if (b.opportunity_id) {
+    const oid = parseInt(b.opportunity_id, 10);
+    await sql`UPDATE opportunities SET quote_id = COALESCE(quote_id, ${rows[0].id}), customer_id = COALESCE(customer_id, ${customerId}) WHERE id = ${oid}`;
+    await logActivity(sql, user, "quote", "opportunity", oid, `drafted ${number} (${kind})`);
+  }
   return NextResponse.json({ ok: true, ...rows[0] });
 
   } catch (err) {
@@ -147,6 +182,8 @@ export async function PATCH(request) {
     if (inv && inv.status !== b.status) {
       await logActivity(sql, user, "status", "invoice", parseInt(b.id, 10),
         `marked ${inv.number} as ${b.status}`);
+      const conv = await syncQuoteToDeal(sql, user, parseInt(b.id, 10));
+      if (conv?.orderId) return NextResponse.json({ ok: true, orderId: conv.orderId, created: conv.created });
     }
   }
 
@@ -171,11 +208,12 @@ export async function PATCH(request) {
       items = ${JSON.stringify(items)},
       tax_rate = ${Number(b.tax_rate) || 0},
       discount = ${Number(b.discount) || 0},
-      issue_date = ${b.issue_date || new Date().toISOString().slice(0, 10)},
+      issue_date = ${b.issue_date || todayISO()},
       due_date = ${b.due_date || null},
       event_date = ${String(b.event_date || "").trim().slice(0, 120)},
       deposit_pct = ${Number(b.deposit_pct) || 0},
-      notes = ${String(b.notes || "").trim()}
+      notes = ${String(b.notes || "").trim()},
+      opportunity_id = ${b.opportunity_id ? parseInt(b.opportunity_id, 10) : null}
       WHERE id = ${b.id}`;
     await logActivity(sql, user, "updated", "invoice", parseInt(b.id, 10),
       `updated invoice #${b.id} — ${String(b.customer_name).trim()}`);
@@ -194,9 +232,10 @@ export async function PATCH(request) {
       VALUES (${number}, ${"invoice"}, ${"draft"}, ${inv.customer_id}, ${inv.customer_name},
               ${inv.customer_email}, ${inv.customer_phone}, ${inv.customer_address}, ${inv.order_id},
               ${JSON.stringify(inv.items)}, ${inv.tax_rate}, ${inv.discount},
-              ${new Date().toISOString().slice(0, 10)}, ${null}, ${inv.event_date || ""}, ${inv.deposit_pct || 0},
+              ${todayISO()}, ${null}, ${inv.event_date || ""}, ${inv.deposit_pct || 0},
               ${inv.notes}, ${token})
       RETURNING id, number`;
+    if (inv.opportunity_id) await sql`UPDATE invoices SET opportunity_id = ${inv.opportunity_id} WHERE id = ${rows[0].id}`;
     await sql`UPDATE invoices SET status = 'accepted' WHERE id = ${b.id}`;
     await logActivity(sql, user, "converted", "invoice", rows[0].id,
       `converted ${inv.number} into ${number}`);
@@ -210,12 +249,19 @@ export async function PATCH(request) {
     if (inv.order_id) {
       return NextResponse.json({ error: `Already linked to order #${inv.order_id}.` }, { status: 400 });
     }
+    // A quote that belongs to a sales deal converts through the CRM, so the deal
+    // is marked won and linked — one order, never two.
+    if (inv.opportunity_id) {
+      const r = await convertOpportunity(sql, user, inv.opportunity_id, { quoteId: inv.kind === "quote" ? inv.id : null });
+      if (inv.kind === "invoice") await sql`UPDATE invoices SET order_id = ${r.orderId} WHERE id = ${inv.id} AND order_id IS NULL`;
+      return NextResponse.json({ ok: true, orderId: r.orderId });
+    }
 
     const items = Array.isArray(inv.items) ? inv.items : [];
     const itemsDesc = items.map((it) => `${it.qty}× ${it.name ?? it.desc ?? ""}`.trim()).filter(Boolean).join(", ").slice(0, 500)
       || String(inv.notes || "").slice(0, 500) || "See invoice for details";
     const totals = invoiceTotals(inv);
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayISO();
     const dueDate = toISODate(inv.due_date);
     const deliveryDate = dueDate || today;
     const hasAddress = String(inv.customer_address || "").trim().length > 0;

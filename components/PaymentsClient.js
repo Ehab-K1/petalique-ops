@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { fmtDate, money } from "./ui";
+import { fmtDate, money, localDateISO } from "./ui";
 import { Modal, toast, toastUndo, CountUp, Tilt } from "./client";
 
 const METHODS = [
@@ -18,7 +18,7 @@ const methodLabel = (m) => (METHODS.find(([v]) => v === m) || [])[1] || m;
 
 const BLANK = {
   order_id: "", invoice_id: "", customer_name: "", amount: "", method: "cash",
-  paid_date: new Date().toISOString().slice(0, 10), reference: "", notes: "",
+  paid_date: localDateISO(), reference: "", notes: "",
 };
 
 export default function PaymentsClient({ payments, orders, invoices, monthTotal, byMethod, outstanding }) {

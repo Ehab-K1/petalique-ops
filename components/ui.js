@@ -15,6 +15,14 @@ function toISODateString(d) {
   return String(d).slice(0, 10);
 }
 
+/* Today's date in the viewer's own time zone (Toronto for the studio). Using
+   new Date().toISOString() gives the UTC date — "tomorrow" every evening. */
+export function localDateISO(offsetDays = 0) {
+  const d = new Date();
+  d.setDate(d.getDate() + offsetDays);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
 export function fmtDate(d) {
   if (!d) return "—";
   const iso = toISODateString(d);

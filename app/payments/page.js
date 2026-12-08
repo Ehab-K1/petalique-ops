@@ -2,12 +2,14 @@ import Nav from "@/components/Nav";
 import { requireUser } from "@/lib/auth";
 import { db, invoiceTotals } from "@/lib/db";
 import PaymentsClient from "@/components/PaymentsClient";
+import { todayISO } from "@/lib/dates";
 
 export const dynamic = "force-dynamic";
 
 export default async function PaymentsPage() {
   const user = await requireUser();
   const sql = await db();
+  const __today = todayISO(); // studio-local date (the database clock is UTC)
 
   const payments = await sql`
     SELECT p.*, o.customer_name AS order_customer, o.delivery_date AS order_date,
@@ -48,11 +50,11 @@ export default async function PaymentsPage() {
 
   const monthTotal = await sql`
     SELECT COALESCE(SUM(amount),0)::numeric AS s, COUNT(*)::int AS c FROM payments
-    WHERE deleted_at IS NULL AND paid_date >= date_trunc('month', CURRENT_DATE)`;
+    WHERE deleted_at IS NULL AND paid_date >= date_trunc('month', ${__today}::date)`;
 
   const byMethod = await sql`
     SELECT method, COALESCE(SUM(amount),0)::numeric AS s FROM payments
-    WHERE deleted_at IS NULL AND paid_date >= CURRENT_DATE - 30
+    WHERE deleted_at IS NULL AND paid_date >= ${__today}::date - 30
     GROUP BY method ORDER BY s DESC`;
 
   const outstanding = await sql`

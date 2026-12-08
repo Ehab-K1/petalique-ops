@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
 import { logActivity } from "@/lib/activity";
 import { findOrCreateCustomer, syncOrderPayment } from "@/lib/sync";
+import { syncOppFromOrder, refreshCustomerCategory } from "@/lib/crm";
 
 const STATUS_LABEL = {
   pending: "Pending", confirmed: "Confirmed", prepping: "Prepping",
@@ -50,6 +51,7 @@ export async function POST(request) {
             ${"staff"})
     RETURNING id`;
   const id = rows[0].id;
+  try { if (globalThis.__pfSchemaReady4) await refreshCustomerCategory(sql, customerId); } catch {}
   await logActivity(sql, user, "created", "order", id,
     `created order #${id} — ${String(b.customer_name).trim()}, ${b.delivery_date}`);
   return NextResponse.json({ ok: true, id, customer_id: customerId });
@@ -127,6 +129,14 @@ export async function PATCH(request) {
     await logActivity(sql, user, "updated", "order", id,
       `updated order #${id} — ${String(b.customer_name || "").trim()}`);
   }
+  // keep any sales deal linked to this order in step (confirmed / won / lost)
+  try {
+    if (globalThis.__pfSchemaReady4) {
+      await syncOppFromOrder(sql, user, id);
+      const [o] = await sql`SELECT customer_id FROM orders WHERE id = ${id}`;
+      await refreshCustomerCategory(sql, o?.customer_id);
+    }
+  } catch (e) { console.error("order → pipeline sync failed", e); }
   return NextResponse.json({ ok: true });
 
   } catch (err) {

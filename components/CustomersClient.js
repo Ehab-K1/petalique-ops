@@ -1,5 +1,7 @@
 "use client";
 
+import { CATEGORY_LABEL, CUSTOMER_CATEGORIES } from "@/lib/crm-constants";
+
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -85,7 +87,9 @@ export default function CustomersClient({ customers }) {
   }
 
   const list = useMemo(() => {
-    let l = filter === "all" ? customers : customers.filter((c) => c.type === filter);
+    let l = filter === "all" ? customers
+      : filter.startsWith("cat:") ? customers.filter((c) => c.category === filter.slice(4))
+      : customers.filter((c) => c.type === filter);
     if (q.trim()) {
       const s = q.trim().toLowerCase();
       l = l.filter((c) =>
@@ -151,6 +155,9 @@ export default function CustomersClient({ customers }) {
         <select className="inline-select" value={filter} onChange={(e) => setFilter(e.target.value)}>
           <option value="all">All types</option>
           {TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          <optgroup label="Customer category">
+            {CUSTOMER_CATEGORIES.map(([v, l]) => <option key={v} value={`cat:${v}`}>{l}</option>)}
+          </optgroup>
         </select>
       </div>
 
@@ -184,6 +191,8 @@ export default function CustomersClient({ customers }) {
                 <div className="row-title">
                   <Link href={`/customers/${c.id}`} className="link-green">{c.name}</Link>
                   {c.company ? <span className="muted"> · {c.company}</span> : null}
+                  {c.category && <span className="pill pill-gold" style={{ marginLeft: 6 }}>{CATEGORY_LABEL[c.category] || c.category}</span>}
+                  {c.consent_type === "unsubscribed" && <span className="pill pill-rust" style={{ marginLeft: 6 }}>Do not market</span>}
                 </div>
                 <div className="row-sub">
                   {[c.phone, c.email].filter(Boolean).join(" · ") || "No contact info"}

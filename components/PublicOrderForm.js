@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { BloomMark } from "@/components/ui";
+import { BloomMark, localDateISO } from "@/components/ui";
 import { Segmented } from "@/components/client";
 
 const OCCASIONS = ["Birthday", "Anniversary", "Wedding", "Sympathy", "New baby", "Get well", "Just because", "Corporate event", "Other"];
@@ -27,6 +27,9 @@ export default function PublicOrderForm({ products, addons, business }) {
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
   const [done, setDone] = useState(false);
+  // one key per form fill: a double-tap or a network retry can never create two orders
+  const [submissionKey] = useState(() =>
+    typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
 
   function toggle(field, value) {
     setForm((f) => {
@@ -54,7 +57,7 @@ export default function PublicOrderForm({ products, addons, business }) {
     const res = await fetch("/api/public/orders", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(form),
+      body: JSON.stringify({ ...form, submission_key: submissionKey }),
     });
     setSending(false);
     if (res.ok) {
@@ -66,7 +69,7 @@ export default function PublicOrderForm({ products, addons, business }) {
     }
   }
 
-  const minDate = new Date().toISOString().slice(0, 10);
+  const minDate = localDateISO();
 
   return (
     <div style={{ minHeight: "100vh" }}>

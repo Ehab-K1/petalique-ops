@@ -5,6 +5,7 @@ import { db, invoiceTotals } from "@/lib/db";
 import { money, fmtDate, BarChart, Leaderboard } from "@/components/ui";
 import { CountUp, Tilt } from "@/components/client";
 import ExportCSV from "@/components/ReportsClient";
+import { todayISO } from "@/lib/dates";
 
 export const dynamic = "force-dynamic";
 
@@ -94,7 +95,7 @@ export default async function ReportsPage({ searchParams }) {
   const aov = summary[0].c > 0 ? rev / summary[0].c : 0;
 
   // Accounts receivable aging from open invoice balances
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayISO(); // studio-local date (server clock is UTC)
   const buckets = { current: 0, d1_7: 0, d8_30: 0, d31_60: 0, d60p: 0 };
   const arRows = [];
   for (const inv of openInvoices) {

@@ -2,10 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { IconUser, IconFlower, IconFile, IconBanknote } from "./icons";
+import { IconUser, IconFlower, IconFile, IconBanknote, IconTarget, IconBuilding, IconContacts, IconChecklist } from "./icons";
 
-const TYPE_ICON = { customer: IconUser, order: IconFlower, invoice: IconFile, payment: IconBanknote };
-const TYPE_LABEL = { customer: "Customer", order: "Order", invoice: "Invoice", payment: "Payment" };
+const TYPE_ICON = { customer: IconUser, order: IconFlower, invoice: IconFile, payment: IconBanknote, deal: IconTarget, account: IconBuilding, lead: IconContacts, task: IconChecklist };
+const TYPE_LABEL = { customer: "Customer", order: "Order", invoice: "Invoice", payment: "Payment", deal: "Deal", account: "Business", lead: "Lead", task: "Task" };
 
 /* ⌘K global search — customers, orders, invoices and payments in one jump. */
 export default function CommandPalette({ onClose }) {
@@ -67,7 +67,7 @@ export default function CommandPalette({ onClose }) {
           </svg>
           <input
             ref={inputRef}
-            placeholder="Search customers, orders, invoices, payments…"
+            placeholder="Search deals, leads, customers, orders, invoices…"
             value={q}
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={onInputKey}

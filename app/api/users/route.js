@@ -27,7 +27,7 @@ export async function POST(request) {
   }
   const hash = await bcrypt.hash(String(b.password), 10);
   await sql`INSERT INTO users (email, name, role, password_hash)
-    VALUES (${email}, ${String(b.name).trim()}, ${b.role === "admin" ? "admin" : "staff"}, ${hash})`;
+    VALUES (${email}, ${String(b.name).trim()}, ${["admin", "manager"].includes(b.role) ? b.role : "staff"}, ${hash})`;
   return NextResponse.json({ ok: true });
 }
 
@@ -42,7 +42,7 @@ export async function PATCH(request) {
     if (Number(b.id) === Number(admin.id)) {
       return NextResponse.json({ error: "You can't change your own role." }, { status: 400 });
     }
-    await sql`UPDATE users SET role = ${b.role === "admin" ? "admin" : "staff"} WHERE id = ${b.id}`;
+    await sql`UPDATE users SET role = ${["admin", "manager"].includes(b.role) ? b.role : "staff"} WHERE id = ${b.id}`;
   }
   if (b.password) {
     if (String(b.password).length < 8) {

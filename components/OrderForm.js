@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Segmented, toast } from "./client";
+import { localDateISO } from "./ui";
 
 const TYPES = [
   ["retail", "Retail"],
@@ -26,7 +27,7 @@ export function blankOrder(presetCustomer) {
     email: presetCustomer?.email || "",
     order_type: "retail",
     items_desc: "",
-    delivery_date: new Date().toISOString().slice(0, 10),
+    delivery_date: localDateISO(),
     delivery_time: "", address: "", payment_status: "unpaid", total: "", notes: "",
     fulfillment_type: "delivery", assigned_user_id: "", occasion: "",
   };

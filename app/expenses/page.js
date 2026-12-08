@@ -2,12 +2,14 @@ import Nav from "@/components/Nav";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import ExpensesClient from "@/components/ExpensesClient";
+import { todayISO } from "@/lib/dates";
 
 export const dynamic = "force-dynamic";
 
 export default async function ExpensesPage() {
   const user = await requireUser();
   const sql = await db();
+  const __today = todayISO(); // studio-local date (the database clock is UTC)
 
   const expenses = await sql`
     SELECT * FROM expenses
@@ -17,25 +19,25 @@ export default async function ExpensesPage() {
 
   const thisMonth = await sql`
     SELECT COALESCE(SUM(amount),0)::numeric AS s, COUNT(*)::int AS c FROM expenses
-    WHERE deleted_at IS NULL AND expense_date >= date_trunc('month', CURRENT_DATE)`;
+    WHERE deleted_at IS NULL AND expense_date >= date_trunc('month', ${__today}::date)`;
 
   const lastMonth = await sql`
     SELECT COALESCE(SUM(amount),0)::numeric AS s FROM expenses
-    WHERE deleted_at IS NULL AND expense_date >= date_trunc('month', CURRENT_DATE) - INTERVAL '1 month'
-      AND expense_date < date_trunc('month', CURRENT_DATE)`;
+    WHERE deleted_at IS NULL AND expense_date >= date_trunc('month', ${__today}::date) - INTERVAL '1 month'
+      AND expense_date < date_trunc('month', ${__today}::date)`;
 
   const thisYear = await sql`
     SELECT COALESCE(SUM(amount),0)::numeric AS s FROM expenses
-    WHERE deleted_at IS NULL AND expense_date >= date_trunc('year', CURRENT_DATE)`;
+    WHERE deleted_at IS NULL AND expense_date >= date_trunc('year', ${__today}::date)`;
 
   const byCategory = await sql`
     SELECT category, COALESCE(SUM(amount),0)::numeric AS s FROM expenses
-    WHERE deleted_at IS NULL AND expense_date >= date_trunc('month', CURRENT_DATE)
+    WHERE deleted_at IS NULL AND expense_date >= date_trunc('month', ${__today}::date)
     GROUP BY category ORDER BY s DESC`;
 
   const revenueThisMonth = await sql`
     SELECT COALESCE(SUM(total),0)::numeric AS s FROM orders
-    WHERE deleted_at IS NULL AND status IN ('delivered','picked_up') AND delivery_date >= date_trunc('month', CURRENT_DATE)`;
+    WHERE deleted_at IS NULL AND status IN ('delivered','picked_up') AND delivery_date >= date_trunc('month', ${__today}::date)`;
 
   const plain = (rows) => JSON.parse(JSON.stringify(rows));
 

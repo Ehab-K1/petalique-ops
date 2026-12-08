@@ -3,11 +3,23 @@ import { db } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
 import { logActivity } from "@/lib/activity";
 import { syncOrderPayment, syncInvoicePayment, paymentCustomerId } from "@/lib/sync";
+import { syncOppFromOrder } from "@/lib/crm";
+import { todayISO } from "@/lib/dates";
 
-/* After any payment change, re-derive the status of everything it touches. */
+/* After any payment change, re-derive the status of everything it touches —
+ * invoice → order → the sales deal (a deposit confirms a B2C booking). */
 async function resync(sql, { order_id, invoice_id }) {
   if (invoice_id) await syncInvoicePayment(sql, invoice_id); // also syncs its linked order
   if (order_id) await syncOrderPayment(sql, order_id);
+  try {
+    if (!globalThis.__pfSchemaReady4) return;
+    const ids = new Set([order_id].filter(Boolean));
+    if (invoice_id) {
+      const [i] = await sql`SELECT order_id FROM invoices WHERE id = ${invoice_id}`;
+      if (i?.order_id) ids.add(i.order_id);
+    }
+    for (const id of ids) await syncOppFromOrder(sql, null, id);
+  } catch (e) { console.error("payment → pipeline sync failed", e); }
 }
 
 export async function POST(request) {
@@ -29,7 +41,7 @@ export async function POST(request) {
             ${String(b.customer_name || "").trim()},
             ${amount},
             ${b.method || "cash"},
-            ${b.paid_date || new Date().toISOString().slice(0, 10)},
+            ${b.paid_date || todayISO()},
             ${String(b.reference || "").trim()},
             ${String(b.notes || "").trim()})
     RETURNING id`;
@@ -61,7 +73,7 @@ export async function PATCH(request) {
   await sql`UPDATE payments SET
     amount = ${Number(b.amount) || 0},
     method = ${b.method || "cash"},
-    paid_date = ${b.paid_date || new Date().toISOString().slice(0, 10)},
+    paid_date = ${b.paid_date || todayISO()},
     customer_name = ${String(b.customer_name || "").trim()},
     customer_id = ${customerId},
     order_id = ${orderId},

@@ -260,3 +260,119 @@ export const IconArrowRight = (p) => (
     <path d="M12 5l7 7-7 7" />
   </I>
 );
+
+/* ---- v4 Sales CRM ---- */
+export const IconTarget = (p) => (
+  <I {...p}>
+    <circle cx="12" cy="12" r="9" />
+    <circle cx="12" cy="12" r="5" />
+    <circle cx="12" cy="12" r="1" />
+  </I>
+);
+
+export const IconKanban = (p) => (
+  <I {...p}>
+    <rect x="3" y="3" width="18" height="18" rx="2" />
+    <path d="M8 7v7" />
+    <path d="M12 7v4" />
+    <path d="M16 7v9" />
+  </I>
+);
+
+export const IconBuilding = (p) => (
+  <I {...p}>
+    <rect x="4" y="2" width="16" height="20" rx="2" />
+    <path d="M9 22v-4h6v4" />
+    <path d="M8 6h.01M12 6h.01M16 6h.01M8 10h.01M12 10h.01M16 10h.01M8 14h.01M12 14h.01M16 14h.01" />
+  </I>
+);
+
+export const IconHeart = (p) => (
+  <I {...p}>
+    <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+  </I>
+);
+
+export const IconContacts = (p) => (
+  <I {...p}>
+    <path d="M16 2v2M8 2v2" />
+    <rect x="3" y="4" width="18" height="18" rx="2" />
+    <circle cx="12" cy="11" r="3" />
+    <path d="M7 19a5 5 0 0 1 10 0" />
+  </I>
+);
+
+export const IconActivity = (p) => (
+  <I {...p}>
+    <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
+  </I>
+);
+
+export const IconChecklist = (p) => (
+  <I {...p}>
+    <path d="M9 11l3 3L22 4" />
+    <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+  </I>
+);
+
+export const IconSignature = (p) => (
+  <I {...p}>
+    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+    <path d="M14 2v6h6" />
+    <path d="M8 17c1.5-1.5 2.5-1.5 3 0s1.5 1.5 3 0 2-1 2.5 0" />
+  </I>
+);
+
+export const IconCalculator = (p) => (
+  <I {...p}>
+    <rect x="4" y="2" width="16" height="20" rx="2" />
+    <path d="M8 6h8" />
+    <path d="M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01M8 19h.01M12 19h.01M16 19h.01" />
+  </I>
+);
+
+export const IconUpload = (p) => (
+  <I {...p}>
+    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+    <path d="M17 8l-5-5-5 5" />
+    <path d="M12 3v12" />
+  </I>
+);
+
+export const IconRepeat = (p) => (
+  <I {...p}>
+    <path d="M17 2l4 4-4 4" />
+    <path d="M3 11v-1a4 4 0 0 1 4-4h14" />
+    <path d="M7 22l-4-4 4-4" />
+    <path d="M21 13v1a4 4 0 0 1-4 4H3" />
+  </I>
+);
+
+export const IconPause = (p) => (
+  <I {...p}>
+    <rect x="6" y="4" width="4" height="16" rx="1" />
+    <rect x="14" y="4" width="4" height="16" rx="1" />
+  </I>
+);
+
+export const IconPlay = (p) => (
+  <I {...p}>
+    <path d="M6 4l14 8-14 8z" />
+  </I>
+);
+
+export const IconGrid = (p) => (
+  <I {...p}>
+    <rect x="3" y="3" width="7" height="9" rx="1" />
+    <rect x="14" y="3" width="7" height="5" rx="1" />
+    <rect x="14" y="12" width="7" height="9" rx="1" />
+    <rect x="3" y="16" width="7" height="5" rx="1" />
+  </I>
+);
+
+export const IconList = (p) => (
+  <I {...p}>
+    <path d="M8 6h13M8 12h13M8 18h13" />
+    <path d="M3 6h.01M3 12h.01M3 18h.01" />
+  </I>
+);

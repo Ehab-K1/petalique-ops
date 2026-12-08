@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { fmtDate, fmtDateLong, money, StatusPill } from "./ui";
+import { fmtDate, fmtDateLong, money, StatusPill, localDateISO } from "./ui";
 import { Modal, toast, toastUndo } from "./client";
 import OrderForm, { orderToForm } from "./OrderForm";
 
@@ -45,7 +45,7 @@ export default function OrderDetail({ order, payments, invoices, activity, custo
 
   const [payForm, setPayForm] = useState({
     amount: "", method: "cash",
-    paid_date: new Date().toISOString().slice(0, 10), reference: "", notes: "",
+    paid_date: localDateISO(), reference: "", notes: "",
   });
 
   async function api(method, body, msg) {
@@ -128,6 +128,8 @@ export default function OrderDetail({ order, payments, invoices, activity, custo
             <StatusPill status={order.status} />
             {order.source === "webform" && <span className="pill pill-gold">Web form</span>}
             {order.source === "invoice" && <span className="pill pill-gold">From invoice</span>}
+            {order.opportunity_id && <Link href={`/crm/opportunities/${order.opportunity_id}`} className="pill pill-gold">Sales deal →</Link>}
+            {order.po_id && <Link href={`/crm/po/${order.po_id}`} className="pill pill-gold">PO →</Link>}
           </div>
           <div className="detail-sub">
             {isPickup ? "Pickup" : "Delivery"} · {fmtDateLong(order.delivery_date)}

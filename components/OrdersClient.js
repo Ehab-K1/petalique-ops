@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { fmtDate, money, StatusPill } from "./ui";
+import { fmtDate, money, StatusPill, localDateISO } from "./ui";
 import { Modal, Segmented, CopyButton, toast, toastUndo } from "./client";
 import { IconLink } from "./icons";
 import OrderForm, { blankOrder, orderToForm } from "./OrderForm";
@@ -51,7 +51,7 @@ export default function OrdersClient({ orders, customers, users }) {
   const [dropCol, setDropCol] = useState(null);
   const [calBase, setCalBase] = useState(() => { const d = new Date(); return [d.getFullYear(), d.getMonth()]; });
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localDateISO();
   const [origin, setOrigin] = useState("");
 
   // Deep-link support: /orders?new=1, ?customer=ID, ?filter=overdue, ?view=board

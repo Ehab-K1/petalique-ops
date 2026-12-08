@@ -72,6 +72,7 @@ export default async function PaymentsPage() {
           Every dollar in. Link a payment and its order and invoice update themselves.
         </div>
         <PaymentsClient
+          canDelete={user.perms?.["records.delete"] !== false}
           payments={plain(payments)}
           orders={plain(orders)}
           invoices={plain(openInvoices)}

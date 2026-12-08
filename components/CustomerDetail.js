@@ -12,7 +12,7 @@ const TYPES = [
   ["corporate", "Corporate"], ["wholesale", "Wholesale"],
 ];
 
-export default function CustomerDetail({ customer, orders, invoices, payments, activity, allCustomers, stats, isAdmin, gallery = [] }) {
+export default function CustomerDetail({ customer, orders, invoices, payments, activity, allCustomers, stats, isAdmin, gallery = [], canDelete = true }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [merging, setMerging] = useState(false);
@@ -73,6 +73,9 @@ export default function CustomerDetail({ customer, orders, invoices, payments, a
       });
       router.push("/customers");
       router.refresh();
+    } else {
+      const d = await res.json().catch(() => ({}));
+      toast(d.error || "Couldn't delete this customer.", "err");
     }
   }
 
@@ -103,7 +106,7 @@ export default function CustomerDetail({ customer, orders, invoices, payments, a
           <button className="btn btn-ghost btn-sm" onClick={() => setEditing(true)}>Edit</button>
           <MoreMenu label="More for this customer" items={[
             isAdmin && { label: "Merge a duplicate into this customer", onClick: () => setMerging(true) },
-            { label: "Delete customer", danger: true, onClick: removeCustomer },
+            canDelete && { label: "Delete customer", danger: true, onClick: removeCustomer },
           ]} />
         </div>
       </div>

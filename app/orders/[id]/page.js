@@ -36,6 +36,7 @@ export default async function OrderDetailPage({ params }) {
               It was removed but nothing is lost — an admin can restore it from Settings → Trash.
             </p>
             <Link href="/orders" className="btn">← Back to orders</Link>
+            {user.role === "admin" && <Link href="/settings?tab=trash" className="btn btn-ghost" style={{ marginLeft: 8 }}>Open the trash</Link>}
           </div>
         </div>
       </>
@@ -76,6 +77,7 @@ export default async function OrderDetailPage({ params }) {
       <Nav user={user} />
       <div className="page">
         <OrderDetail
+          canDelete={user.perms?.["records.delete"] !== false}
           order={plain(order)}
           payments={plain(payments)}
           invoices={plain(invoicesWithTotals)}

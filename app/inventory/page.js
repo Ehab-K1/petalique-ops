@@ -31,7 +31,8 @@ export default async function InventoryPage() {
         <div className="page-sub">
           Log intake, watch freshness, and assign stems to orders.
         </div>
-        <InventoryClient batches={plain(batches)} openOrders={plain(openOrders)} photos={photos} />
+        <InventoryClient batches={plain(batches)} openOrders={plain(openOrders)} photos={photos}
+          canDelete={user.perms?.["records.delete"] !== false} />
       </div>
     </>
   );

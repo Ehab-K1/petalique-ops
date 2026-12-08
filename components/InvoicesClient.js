@@ -59,7 +59,7 @@ function totalsOf(items, taxRate, discount) {
 
 import Photos, { uploadPending } from "./Photos";
 
-export default function InvoicesClient({ prefill, invoices, customers, orders, defaultTax = 13 }) {
+export default function InvoicesClient({ prefill, invoices, customers, orders, defaultTax = 13, canDelete = true, termsDays = 14, quoteDays = 30 }) {
   const router = useRouter();
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState(null);
@@ -134,6 +134,8 @@ export default function InvoicesClient({ prefill, invoices, customers, orders, d
         toastUndo(`${inv.number} moved to trash`, async () => {
           await api("PATCH", { id: inv.id, restore: true }, "Restored");
         });
+      } else {
+        res.json().then((d) => toast(d.error || "Couldn't delete that.", "err")).catch(() => toast("Couldn't delete that.", "err"));
       }
     });
   }
@@ -375,8 +377,13 @@ export default function InvoicesClient({ prefill, invoices, customers, orders, d
           <input type="date" value={form.issue_date} onChange={(e) => setForm({ ...form, issue_date: e.target.value })} required />
         </label>
         <label className="field">
-          <span>{form.kind === "quote" ? "Valid until, optional" : "Due date, optional"}</span>
+          <span>{form.kind === "quote" ? "Valid until" : "Due date"}</span>
           <input type="date" value={form.due_date} onChange={(e) => setForm({ ...form, due_date: e.target.value })} />
+          {!form.due_date && !editing && (form.kind === "quote" ? quoteDays : termsDays) > 0 && (
+            <span className="field-hint">
+              Left empty, it's set {form.kind === "quote" ? quoteDays : termsDays} days after the issue date.
+            </span>
+          )}
         </label>
       </div>
       <div className="form-grid-2">
@@ -572,7 +579,7 @@ export default function InvoicesClient({ prefill, invoices, customers, orders, d
                               else toast(d.error || "Could not create an order from this document.", "err");
                             } },
                             { label: "Edit", onClick: () => startEdit(inv) },
-                            { label: "Delete", danger: true, onClick: () => removeInvoice(inv) },
+                            canDelete && { label: "Delete", danger: true, onClick: () => removeInvoice(inv) },
                           ]} />
                         </span>
                       </td>

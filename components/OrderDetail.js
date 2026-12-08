@@ -39,7 +39,7 @@ function timeAgo(ts) {
   return new Date(ts).toLocaleDateString("en-CA", { month: "short", day: "numeric" });
 }
 
-export default function OrderDetail({ order, payments, invoices, activity, customer, customers, users, paid, photos = [], businessName = "" }) {
+export default function OrderDetail({ order, payments, invoices, activity, customer, customers, users, paid, photos = [], businessName = "", canDelete = true }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [payOpen, setPayOpen] = useState(false);
@@ -119,6 +119,9 @@ export default function OrderDetail({ order, payments, invoices, activity, custo
       });
       router.push("/orders");
       router.refresh();
+    } else {
+      const d = await res.json().catch(() => ({}));
+      toast(d.error || "Couldn't delete this order.", "err");
     }
   }
 
@@ -156,7 +159,7 @@ export default function OrderDetail({ order, payments, invoices, activity, custo
           {cancelled && (
             <button className="btn btn-ghost btn-sm" onClick={() => setStatus("pending")}>Reopen order</button>
           )}
-          <MoreMenu label="More for this order" items={[{ label: "Delete order", danger: true, onClick: removeOrder }]} />
+          <MoreMenu label="More for this order" items={[canDelete && { label: "Delete order", danger: true, onClick: removeOrder }]} />
         </div>
       </div>
 

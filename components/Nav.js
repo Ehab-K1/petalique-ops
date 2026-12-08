@@ -6,13 +6,14 @@ import { useEffect, useState } from "react";
 import CommandPalette from "./CommandPalette";
 import NotificationBell from "./NotificationBell";
 import LiveSync from "./LiveSync";
+import AccountMenu from "./AccountMenu";
 import { BRAND } from "@/lib/brand";
 import {
   IconDashboard, IconFlower, IconFile, IconBanknote, IconUsers, IconUser,
   IconLeaf, IconClipboard, IconReceipt, IconChart, IconSettings,
   IconExternal, IconLogout, IconPlus,
   IconTarget, IconKanban, IconHeart, IconContacts, IconActivity, IconChecklist,
-  IconSignature, IconCalculator, IconChevronRight,
+  IconSignature, IconCalculator, IconChevronRight, IconHistory,
 } from "./icons";
 
 /* Sidebar groups. Each group (except the first) can be folded; the choice is
@@ -33,7 +34,7 @@ const GROUPS = [
       { href: "/customers", label: "Customers", icon: IconUsers },
       { href: "/inventory", label: "Inventory", icon: IconLeaf },
       { href: "/planner", label: "Planner", icon: IconClipboard },
-      { href: "/expenses", label: "Expenses", icon: IconReceipt },
+      { href: "/expenses", label: "Expenses", icon: IconReceipt, perm: "expenses.manage" },
     ],
   },
   {
@@ -55,14 +56,21 @@ const GROUPS = [
     label: "Reports & admin",
     closed: true,
     links: [
-      { href: "/reports", label: "Reports", icon: IconChart },
+      { href: "/reports", label: "Reports", icon: IconChart, perm: ["reports.sales", "reports.finance", "reports.team"] },
       { href: "/team", label: "Team", icon: IconUser, admin: true },
+      { href: "/audit", label: "Audit log", icon: IconHistory, perm: "audit.view" },
       { href: "/settings", label: "Settings", icon: IconSettings, admin: true },
     ],
   },
 ];
 
 const NAV_KEY = "pf-nav-groups";
+
+/* A link with a permission shows when the role has it (any of them, for a list) */
+function allowedLink(user, perm) {
+  if (!perm || user.role === "admin" || !user.perms) return true;
+  return (Array.isArray(perm) ? perm : [perm]).some((k) => user.perms[k]);
+}
 
 const QUICK_ADD = [
   { href: "/crm/leads?new=b2b", label: "New B2B prospect", icon: IconContacts },
@@ -137,7 +145,7 @@ export default function Nav({ user }) {
       </Link>
       <nav className="side-nav">
         {GROUPS.map((g) => {
-          const links = g.links.filter((l) => !l.admin || user.role === "admin");
+          const links = g.links.filter((l) => (!l.admin || user.role === "admin") && allowedLink(user, l.perm));
           if (links.length === 0) return null;
           const holdsActive = links.some((l) => isActive(l.href, l.exact, l.also));
           const open = !g.label || holdsActive || !folded[g.key];
@@ -171,11 +179,7 @@ export default function Nav({ user }) {
           Customer order form
         </a>
         <div className="side-user">
-          <div className="side-avatar" aria-hidden="true">{(user.name || "?").slice(0, 1).toUpperCase()}</div>
-          <div className="side-user-meta">
-            <div className="side-user-name">{user.name}</div>
-            <div className="side-user-role">{user.role}</div>
-          </div>
+          <AccountMenu user={user} onSignOut={logout} />
           <button className="side-logout" onClick={logout} title="Sign out" aria-label="Sign out">
             <IconLogout size={14} />
           </button>

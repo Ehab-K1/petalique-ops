@@ -35,6 +35,7 @@ export default async function CustomerDetailPage({ params }) {
               An admin can restore this customer from Settings → Trash.
             </p>
             <Link href="/customers" className="btn">← Back to customers</Link>
+            {user.role === "admin" && <Link href="/settings?tab=trash" className="btn btn-ghost" style={{ marginLeft: 8 }}>Open the trash</Link>}
           </div>
         </div>
       </>
@@ -122,6 +123,7 @@ export default async function CustomerDetailPage({ params }) {
       <Nav user={user} />
       <div className="page">
         <CustomerDetail
+          canDelete={user.perms?.["records.delete"] !== false}
           customer={plain(customer)}
           orders={plain(orders)}
           invoices={plain(invoicesWithTotals)}

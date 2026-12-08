@@ -38,7 +38,7 @@ const statusFor = (colKey, order) => {
   return colKey;
 };
 
-export default function OrdersClient({ orders, customers, users, photoCounts = {}, proof = {} }) {
+export default function OrdersClient({ orders, customers, users, photoCounts = {}, proof = {}, canDelete = true }) {
   const router = useRouter();
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState(null);
@@ -89,6 +89,8 @@ export default function OrdersClient({ orders, customers, users, photoCounts = {
         toastUndo(`Order #${o.id} moved to trash`, async () => {
           await api("PATCH", { id: o.id, restore: true }, "Order restored");
         });
+      } else {
+        res.json().then((d) => toast(d.error || "Couldn't delete that.", "err")).catch(() => toast("Couldn't delete that.", "err"));
       }
     });
   }
@@ -333,10 +335,12 @@ export default function OrdersClient({ orders, customers, users, photoCounts = {
                         </select>
                         <span className="spacer" />
                         <button className="btn btn-ghost btn-sm" onClick={() => setEditing(o)}>Edit</button>
-                        <button className="icon-btn danger" onClick={() => removeOrder(o)}
-                          title={`Delete order #${o.id}`} aria-label={`Delete order #${o.id}`}>
-                          <IconTrash size={14} />
-                        </button>
+                        {canDelete && (
+                          <button className="icon-btn danger" onClick={() => removeOrder(o)}
+                            title={`Delete order #${o.id}`} aria-label={`Delete order #${o.id}`}>
+                            <IconTrash size={14} />
+                          </button>
+                        )}
                       </div>
                     </div>
                   </article>

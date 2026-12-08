@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
+import { userCan } from "@/lib/app-perms";
+import { logActivity } from "@/lib/activity";
 
 async function guard() {
   const user = await getSessionUser();
@@ -23,6 +25,7 @@ export async function POST(request) {
             ${b.unit_cost === "" || b.unit_cost == null ? null : Number(b.unit_cost)},
             ${b.intake_date}, ${String(b.source || "").trim()})
     RETURNING id`;
+  await logActivity(sql, user, "created", "inventory", rows[0].id, `received ${qty} × ${String(b.variety).trim()}`);
   return NextResponse.json({ ok: true, id: rows[0].id });
 }
 
@@ -44,6 +47,7 @@ export async function PATCH(request) {
       intake_date = ${b.intake_date},
       source = ${String(b.source || "").trim()}
       WHERE id = ${b.id}`;
+    await logActivity(sql, user, "updated", "inventory", parseInt(b.id, 10), `edited the ${String(b.variety).trim()} batch`);
     return NextResponse.json({ ok: true });
   }
 
@@ -68,6 +72,10 @@ export async function DELETE(request) {
   const b = await request.json();
   if (!b.id) return NextResponse.json({ error: "Missing id." }, { status: 400 });
   const sql = await db();
-  await sql`DELETE FROM inventory_batches WHERE id = ${b.id}`;
+  if (!(await userCan(sql, user, "records.delete"))) {
+    return NextResponse.json({ error: "Your role can't delete stock batches. Ask the studio owner if this one needs to go." }, { status: 403 });
+  }
+  const [gone] = await sql`DELETE FROM inventory_batches WHERE id = ${b.id} RETURNING variety, quantity`;
+  if (gone) await logActivity(sql, user, "deleted", "inventory", parseInt(b.id, 10), `deleted a batch of ${gone.quantity} × ${gone.variety}`);
   return NextResponse.json({ ok: true });
 }

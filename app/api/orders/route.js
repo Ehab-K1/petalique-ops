@@ -4,6 +4,7 @@ import { getSessionUser } from "@/lib/auth";
 import { logActivity } from "@/lib/activity";
 import { findOrCreateCustomer, syncOrderPayment } from "@/lib/sync";
 import { syncOppFromOrder, refreshCustomerCategory } from "@/lib/crm";
+import { userCan } from "@/lib/app-perms";
 
 const STATUS_LABEL = {
   pending: "Pending", confirmed: "Confirmed", prepping: "Prepping",
@@ -159,6 +160,9 @@ export async function DELETE(request) {
   const b = await request.json();
   if (!b.id) return NextResponse.json({ error: "Missing id." }, { status: 400 });
   const sql = await db();
+  if (!(await userCan(sql, user, "records.delete"))) {
+    return NextResponse.json({ error: "Your role can't move orders to the trash. Ask the studio owner if this one needs to go." }, { status: 403 });
+  }
   const [o] = await sql`SELECT customer_name FROM orders WHERE id = ${b.id}`;
   await sql`UPDATE inventory_batches SET status = 'available', assigned_order_id = NULL WHERE assigned_order_id = ${b.id}`;
   await sql`UPDATE orders SET deleted_at = now() WHERE id = ${b.id}`;

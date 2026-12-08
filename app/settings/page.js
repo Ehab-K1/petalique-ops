@@ -1,30 +1,111 @@
 import Nav from "@/components/Nav";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { db, getBusiness } from "@/lib/db";
-import SettingsClient from "@/components/SettingsClient";
+import { APP_PERMS, getAppPerms } from "@/lib/app-perms";
+import { DATASETS, datasetCounts } from "@/lib/backup";
+import { loadHealth, mb } from "@/lib/health";
+import { timeAgo, stamp } from "@/lib/when";
+import BusinessSettings from "@/components/admin/BusinessSettings";
+import RolesSettings from "@/components/admin/RolesSettings";
+import BrandSettings from "@/components/admin/BrandSettings";
+import CatalogSettings from "@/components/admin/CatalogSettings";
+import DataSettings from "@/components/admin/DataSettings";
+import SystemSettings from "@/components/admin/SystemSettings";
+import TrashSettings from "@/components/admin/TrashSettings";
+import { BRAND } from "@/lib/brand";
 
 export const dynamic = "force-dynamic";
 
-export default async function SettingsPage() {
+const TABS = [
+  ["business", "Business", "Your details on invoices, quotes and the order form."],
+  ["roles", "Roles & permissions", "What managers and staff can see and do. Admins can always do everything."],
+  ["brand", "Brand", "The sign-in page and the names this copy of the app carries."],
+  ["catalog", "Catalog", "Products and add-ons on the public order form."],
+  ["data", "Data & backup", "Take everything with you, any time, as spreadsheets."],
+  ["system", "System", "Whether everything the app depends on is in place and working."],
+  ["trash", "Trash", "Anything deleted, ready to restore."],
+];
+
+const plain = (x) => JSON.parse(JSON.stringify(x));
+
+export default async function SettingsPage({ searchParams }) {
   const user = await requireUser();
   if (user.role !== "admin") redirect("/");
   const sql = await db();
-
+  const sp = (await searchParams) || {};
+  const tab = TABS.some(([k]) => k === sp.tab) ? sp.tab : "business";
   const business = await getBusiness(sql);
-  const catalog = await sql`SELECT * FROM catalog_items ORDER BY kind ASC, sort ASC, id ASC`;
 
-  const plain = (x) => JSON.parse(JSON.stringify(x));
+  let body = null;
+  if (tab === "business") {
+    body = <BusinessSettings business={plain(business)} />;
+  } else if (tab === "roles") {
+    const [perms, users] = await Promise.all([
+      getAppPerms(sql),
+      sql`SELECT name, role FROM users WHERE COALESCE(active, true) ORDER BY name`,
+    ]);
+    const holders = { admin: [], manager: [], staff: [] };
+    for (const u of users) (holders[u.role] || holders.staff).push(u.name);
+    body = <RolesSettings perms={perms} defs={APP_PERMS} holders={holders} />;
+  } else if (tab === "brand") {
+    const rows = await sql`SELECT id, token, created_at, created_by_name FROM media
+      WHERE entity = 'brand' AND kind = 'signin' AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 1`;
+    const p = rows[0];
+    const color = /^#[0-9a-fA-F]{6}$/.test(String(process.env.NEXT_PUBLIC_BRAND_COLOR || "").trim())
+      ? String(process.env.NEXT_PUBLIC_BRAND_COLOR).trim() : "#7a1e2a";
+    body = (
+      <BrandSettings
+        photo={p?.token ? { id: p.id, token: p.token, added: timeAgo(p.created_at), by: p.created_by_name || "" } : null}
+        envImage={BRAND.image}
+        color={color}
+      />
+    );
+  } else if (tab === "catalog") {
+    const catalog = await sql`SELECT * FROM catalog_items ORDER BY kind ASC, sort ASC, id ASC`;
+    body = <CatalogSettings catalog={plain(catalog)} />;
+  } else if (tab === "data") {
+    const [counts, last, photos] = await Promise.all([
+      datasetCounts(sql),
+      sql`SELECT user_name, created_at FROM activity WHERE entity = 'backup' AND action = 'exported'
+          AND summary LIKE 'downloaded a full backup%' ORDER BY created_at DESC LIMIT 1`,
+      sql`SELECT COUNT(*)::int AS n, COALESCE(SUM(bytes), 0)::float8 AS bytes FROM media WHERE deleted_at IS NULL`,
+    ]);
+    body = (
+      <DataSettings
+        datasets={DATASETS.map(([k, label, desc]) => [k, label, desc])}
+        counts={counts}
+        lastBackup={last[0] ? { who: last[0].user_name, when: timeAgo(last[0].created_at), full: stamp(last[0].created_at) } : null}
+        photos={{ count: photos[0]?.n || 0, size: mb(photos[0]?.bytes) }}
+      />
+    );
+  } else if (tab === "system") {
+    body = <SystemSettings health={plain(await loadHealth(sql, business))} />;
+  } else if (tab === "trash") {
+    body = <TrashSettings />;
+  }
+
+  const current = TABS.find(([k]) => k === tab);
 
   return (
     <>
       <Nav user={user} />
-      <div className="page">
-        <div className="page-title">Settings</div>
-        <div className="page-sub">
-          Business profile, the catalog behind your order form, and the trash.
+      <div className="page admin-page settings-page">
+        <div className="page-head">
+          <div>
+            <div className="page-title">Settings</div>
+            <div className="page-sub">{current[2]}</div>
+          </div>
         </div>
-        <SettingsClient business={plain(business)} catalog={plain(catalog)} />
+        <nav className="subnav" aria-label="Settings">
+          {TABS.map(([k, label]) => (
+            <Link key={k} href={`/settings?tab=${k}`} className={k === tab ? "on" : ""} aria-current={k === tab ? "page" : undefined}>
+              {label}
+            </Link>
+          ))}
+        </nav>
+        {body}
       </div>
     </>
   );

@@ -112,7 +112,9 @@ export const DELETE = route(async ({ sql, user, crm, body }) => {
   if (m.entity === "brand" && user.role !== "admin") throw new HttpError(403, "Only the owner can change the brand.");
   if (!(await canSeeMedia(sql, user, await ctxFor(sql, crm, true), m.entity, m.entity_id))) throw new HttpError(403, "You don't have access to this photo.");
   await sql`UPDATE media SET deleted_at = now() WHERE id = ${id}`;
-  if (m.entity !== "brand") {
+  if (m.entity === "brand") {
+    await logActivity(sql, user, "updated", "settings", null, "removed the sign-in photo");
+  } else {
     const label = (KIND_LABELS[m.kind] || "photo").toLowerCase();
     await logActivity(sql, user, "deleted", m.entity, m.entity_id, `removed ${article(label)} ${label} photo`, { media_id: id });
   }

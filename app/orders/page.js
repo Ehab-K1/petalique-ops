@@ -31,7 +31,8 @@ export default async function OrdersPage() {
         <div className="page-sub">
           Every delivery and pickup — as a list, a board or a calendar.
         </div>
-        <OrdersClient orders={plain(orders)} customers={plain(customers)} users={plain(users)} photoCounts={photoCounts} proof={proof} />
+        <OrdersClient orders={plain(orders)} customers={plain(customers)} users={plain(users)} photoCounts={photoCounts} proof={proof}
+          canDelete={user.perms?.["records.delete"] !== false} />
       </div>
     </>
   );

@@ -20,7 +20,7 @@ const TYPES = [
 
 const BLANK = { name: "", phone: "", email: "", type: "retail", company: "", notes: "" };
 
-export default function CustomersClient({ customers }) {
+export default function CustomersClient({ customers, canDelete = true }) {
   const router = useRouter();
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState(null);
@@ -41,6 +41,8 @@ export default function CustomersClient({ customers }) {
         toastUndo(`${c.name} moved to trash`, async () => {
           await api("PATCH", { id: c.id, restore: true }, "Customer restored");
         });
+      } else {
+        res.json().then((d) => toast(d.error || "Couldn't delete that.", "err")).catch(() => toast("Couldn't delete that.", "err"));
       }
     });
   }
@@ -224,7 +226,7 @@ export default function CustomersClient({ customers }) {
                       <MoreMenu label={`More for ${c.name}`} items={[
                         { label: "Open customer", href: `/customers/${c.id}` },
                         { label: "Edit details", onClick: () => startEdit(c) },
-                        { label: "Delete customer", danger: true, onClick: () => removeCustomer(c) },
+                        canDelete && { label: "Delete customer", danger: true, onClick: () => removeCustomer(c) },
                       ]} />
                     </td>
                   </tr>

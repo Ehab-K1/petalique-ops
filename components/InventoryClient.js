@@ -18,7 +18,7 @@ const BLANK = {
   intake_date: localDateISO(), source: "",
 };
 
-export default function InventoryClient({ batches, openOrders, photos = {} }) {
+export default function InventoryClient({ batches, openOrders, photos = {}, canDelete = true }) {
   const router = useRouter();
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState(null);
@@ -223,7 +223,12 @@ export default function InventoryClient({ batches, openOrders, photos = {} }) {
                           <span className="row-actions">
                             <span className="error-text" style={{ marginRight: 6 }}>Delete this batch for good?</span>
                             <button className="btn btn-sm" style={{ background: "var(--rust)" }}
-                              onClick={() => { api("DELETE", { id: item.id }, "Batch deleted"); setConfirmId(null); }}>Delete</button>
+                              onClick={() => {
+                                api("DELETE", { id: item.id }, "Batch deleted").then((res) => {
+                                  if (!res.ok) res.json().then((d) => toast(d.error || "Couldn't delete that batch.", "err")).catch(() => {});
+                                });
+                                setConfirmId(null);
+                              }}>Delete</button>
                             <button className="btn btn-ghost btn-sm" onClick={() => setConfirmId(null)}>Keep</button>
                           </span>
                         ) : (
@@ -233,7 +238,7 @@ export default function InventoryClient({ batches, openOrders, photos = {} }) {
                               active && { label: "Mark as waste", onClick: () => api("PATCH", { id: item.id, status: "waste" }, "Marked waste") },
                               { label: "Edit batch", onClick: () => startEdit(item) },
                               { label: photos[item.id] ? "Intake photos" : "Add an intake photo", onClick: () => startEdit(item) },
-                              { label: "Delete batch", danger: true, onClick: () => setConfirmId(item.id) },
+                              canDelete && { label: "Delete batch", danger: true, onClick: () => setConfirmId(item.id) },
                             ]} />
                           </span>
                         )}

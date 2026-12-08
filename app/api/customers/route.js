@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
 import { logActivity } from "@/lib/activity";
 import { todayISO } from "@/lib/dates";
+import { userCan } from "@/lib/app-perms";
 
 export async function POST(request) {
   const user = await getSessionUser();
@@ -139,6 +140,9 @@ export async function DELETE(request) {
   const b = await request.json();
   if (!b.id) return NextResponse.json({ error: "Missing id." }, { status: 400 });
   const sql = await db();
+  if (!(await userCan(sql, user, "records.delete"))) {
+    return NextResponse.json({ error: "Your role can't move customers to the trash. Ask the studio owner if this one needs to go." }, { status: 403 });
+  }
   const [c] = await sql`UPDATE customers SET deleted_at = now() WHERE id = ${b.id} RETURNING name`;
   await logActivity(sql, user, "deleted", "customer", parseInt(b.id, 10),
     `moved customer ${c?.name || `#${b.id}`} to trash`);

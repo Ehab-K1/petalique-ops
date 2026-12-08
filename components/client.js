@@ -113,7 +113,7 @@ export function Tilt({ children, className, style }) {
 }
 
 /* ---------- modal ---------- */
-export function Modal({ title, onClose, children }) {
+export function Modal({ title, onClose, children, className = "" }) {
   useEffect(() => {
     function onKey(e) { if (e.key === "Escape") onClose(); }
     document.addEventListener("keydown", onKey);
@@ -124,7 +124,7 @@ export function Modal({ title, onClose, children }) {
     };
   }, [onClose]);
   return (
-    <div className="modal-overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div className={"modal-overlay" + (className ? ` ${className}` : "")} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="modal-panel">
         <div className="modal-head">
           <div className="modal-title">{title}</div>
@@ -137,13 +137,13 @@ export function Modal({ title, onClose, children }) {
 }
 
 /* ---------- copy-to-clipboard button ---------- */
-export function CopyButton({ text, label = "Copy link", small = false }) {
+export function CopyButton({ text, label = "Copy link", small = false, toastText = "Link copied to clipboard" }) {
   const [copied, setCopied] = useState(false);
   async function copy() {
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
-      toast("Link copied to clipboard");
+      toast(toastText);
       setTimeout(() => setCopied(false), 1800);
     } catch {
       toast("Could not copy — long-press the link instead", "err");

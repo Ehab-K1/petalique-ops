@@ -38,7 +38,7 @@ export default async function CustomersPage() {
         <div className="page-sub">
           Every buyer and their full history. Open a name for the complete picture.
         </div>
-        <CustomersClient customers={plain(customers)} />
+        <CustomersClient customers={plain(customers)} canDelete={user.perms?.["records.delete"] !== false} />
       </div>
     </>
   );

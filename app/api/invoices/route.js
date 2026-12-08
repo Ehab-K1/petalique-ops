@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server";
 import crypto from "crypto";
-import { db, invoiceTotals } from "@/lib/db";
+import { db, invoiceTotals, getBusiness } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
 import { logActivity } from "@/lib/activity";
 import { findOrCreateCustomer, syncOrderPayment } from "@/lib/sync";
 import { changeStage, convertOpportunity } from "@/lib/crm";
 import { stageIndex } from "@/lib/crm-constants";
 import { todayISO, addDays } from "@/lib/dates";
+import { userCan } from "@/lib/app-perms";
 
 /* Keep a quote's sales deal in step: sent → Quote/Proposal Sent, accepted → won + order. */
 async function syncQuoteToDeal(sql, user, invoiceId) {
@@ -112,6 +113,14 @@ export async function POST(request) {
   const kind = b.kind === "quote" ? "quote" : "invoice";
   const number = await nextNumber(sql, kind);
   const token = crypto.randomBytes(16).toString("hex");
+  // no date given: invoices fall due after the studio's payment terms, quotes stay valid for its quote window
+  const issueDate = /^\d{4}-\d{2}-\d{2}$/.test(String(b.issue_date || "")) ? b.issue_date : todayISO();
+  let dueDate = b.due_date || null;
+  if (!dueDate) {
+    const biz = await getBusiness(sql);
+    const days = Number(kind === "quote" ? biz.quote_valid_days : biz.payment_terms_days) || 0;
+    if (days > 0) dueDate = addDays(issueDate, days);
+  }
 
   let customerId = b.customer_id ? parseInt(b.customer_id, 10) : null;
   if (!customerId) {
@@ -134,8 +143,8 @@ export async function POST(request) {
             ${JSON.stringify(items)},
             ${Number(b.tax_rate) || 0},
             ${Number(b.discount) || 0},
-            ${b.issue_date || todayISO()},
-            ${b.due_date || null},
+            ${issueDate},
+            ${dueDate},
             ${String(b.event_date || "").trim().slice(0, 120)},
             ${Number(b.deposit_pct) || 0},
             ${String(b.notes || "").trim()},
@@ -303,6 +312,9 @@ export async function DELETE(request) {
   const b = await request.json();
   if (!b.id) return NextResponse.json({ error: "Missing id." }, { status: 400 });
   const sql = await db();
+  if (!(await userCan(sql, user, "records.delete"))) {
+    return NextResponse.json({ error: "Your role can't move invoices or quotes to the trash. Ask the studio owner if this one needs to go." }, { status: 403 });
+  }
   const [inv] = await sql`UPDATE invoices SET deleted_at = now() WHERE id = ${b.id} RETURNING number, order_id`;
   if (inv?.order_id) await syncOrderPayment(sql, inv.order_id);
   await logActivity(sql, user, "deleted", "invoice", parseInt(b.id, 10),

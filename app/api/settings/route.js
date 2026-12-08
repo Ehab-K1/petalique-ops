@@ -2,6 +2,16 @@ import { NextResponse } from "next/server";
 import { db, getBusiness, DEFAULT_BUSINESS } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
 import { logActivity } from "@/lib/activity";
+import { APP_PERMS, DEFAULT_APP_PERMS, getAppPerms, mergePerms } from "@/lib/app-perms";
+
+const NUMERIC = new Set(["tax_rate", "deposit_pct", "payment_terms_days", "quote_valid_days"]);
+const LIMITS = { tax_rate: [0, 30], deposit_pct: [0, 100], payment_terms_days: [0, 365], quote_valid_days: [0, 365] };
+const FIELD_WORDS = {
+  name: "business name", tagline: "tagline", email: "email", phone: "phone", address: "address",
+  tax_rate: "default tax rate", deposit_pct: "quote deposit", invoice_footer: "invoice footer",
+  hst_number: "HST number", payment_terms_days: "payment terms", quote_valid_days: "quote validity",
+};
+const ROLE_WORD = { manager: "managers", staff: "staff" };
 
 export async function GET() {
   const user = await getSessionUser();
@@ -13,25 +23,58 @@ export async function GET() {
 export async function POST(request) {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ error: "Not signed in." }, { status: 401 });
-  if (user.role !== "admin") return NextResponse.json({ error: "Admins only." }, { status: 403 });
-  const b = await request.json();
+  if (user.role !== "admin") return NextResponse.json({ error: "Only an admin can change settings." }, { status: 403 });
+  const b = await request.json().catch(() => ({}));
   const sql = await db();
 
   if (b.business) {
     const clean = {};
     for (const key of Object.keys(DEFAULT_BUSINESS)) {
-      if (b.business[key] !== undefined) {
-        clean[key] = key === "tax_rate" || key === "deposit_pct"
-          ? Number(b.business[key]) || 0
-          : String(b.business[key]).slice(0, 300);
+      if (b.business[key] === undefined) continue;
+      if (NUMERIC.has(key)) {
+        const [lo, hi] = LIMITS[key];
+        const v = Number(b.business[key]);
+        clean[key] = Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v * 100) / 100)) : DEFAULT_BUSINESS[key];
+      } else {
+        clean[key] = String(b.business[key]).trim().slice(0, 300);
       }
     }
+    if (clean.name === "") return NextResponse.json({ error: "The business name can't be empty." }, { status: 400 });
     const current = await getBusiness(sql);
     const next = { ...current, ...clean };
+    const changed = Object.keys(clean).filter((k) => String(current[k] ?? "") !== String(next[k] ?? ""));
     await sql`INSERT INTO settings (key, value, updated_at) VALUES ('business', ${JSON.stringify(next)}, now())
       ON CONFLICT (key) DO UPDATE SET value = ${JSON.stringify(next)}, updated_at = now()`;
-    await logActivity(sql, user, "updated", "settings", null, "updated business settings");
+    if (changed.length) {
+      await logActivity(sql, user, "updated", "settings", null,
+        `changed the ${changed.map((k) => FIELD_WORDS[k] || k).join(", ")}`, { fields: changed });
+    }
     return NextResponse.json({ ok: true, business: next });
   }
+
+  // Roles & permissions: { permissions: { manager: {...}, staff: {...} } } or { permissions: "defaults" }
+  if (b.permissions) {
+    const current = await getAppPerms(sql);
+    const next = b.permissions === "defaults" ? mergePerms(DEFAULT_APP_PERMS) : mergePerms({ ...current, ...b.permissions,
+      manager: { ...current.manager, ...(b.permissions.manager || {}) },
+      staff: { ...current.staff, ...(b.permissions.staff || {}) },
+    });
+    const words = [];
+    for (const role of ["manager", "staff"]) {
+      for (const [key, label] of APP_PERMS) {
+        if (current[role][key] !== next[role][key]) {
+          words.push(`${next[role][key] ? "gave" : "took away"} ${ROLE_WORD[role]} “${label}”`);
+        }
+      }
+    }
+    await sql`INSERT INTO settings (key, value, updated_at) VALUES ('permissions', ${JSON.stringify(next)}, now())
+      ON CONFLICT (key) DO UPDATE SET value = ${JSON.stringify(next)}, updated_at = now()`;
+    if (words.length) {
+      await logActivity(sql, user, "updated", "settings", null,
+        b.permissions === "defaults" ? `reset roles & permissions to the defaults (${words.length} change${words.length === 1 ? "" : "s"})` : words.join("; "));
+    }
+    return NextResponse.json({ ok: true, permissions: next });
+  }
+
   return NextResponse.json({ ok: true });
 }

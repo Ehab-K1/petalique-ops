@@ -4,7 +4,9 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { fmtDate, money, localDateISO } from "./ui";
-import { Modal, Segmented, CopyButton, toast, toastUndo } from "./client";
+import { Modal, Segmented, toast, toastUndo } from "./client";
+import { MoreMenu } from "./crm/kit";
+import { IconPlus } from "./icons";
 
 const KIND_LABEL = { invoice: "Invoice", quote: "Quotation" };
 const STATUS_STYLE = {
@@ -404,11 +406,11 @@ export default function InvoicesClient({ prefill, invoices, customers, orders, d
           options={[["all", "All"], ["invoice", "Invoices"], ["quote", "Quotes"], ["unpaid", "Awaiting payment"]]}
           value={kindFilter} onChange={setKindFilter}
         />
+        <span style={{ marginLeft: "auto" }} />
+        <button className={"btn btn-sm" + (showForm ? " btn-ghost" : "")} onClick={() => { setShowForm(!showForm); setEditing(null); setForm(blankForm(defaultTax)); }}>
+          {showForm ? "Close form" : <><IconPlus size={14} /> New invoice or quote</>}
+        </button>
       </div>
-
-      <button className="btn btn-block" onClick={() => { setShowForm(!showForm); setEditing(null); setForm(blankForm(defaultTax)); }} style={{ marginBottom: 14 }}>
-        {showForm ? "Close" : "+ New invoice or quote"}
-      </button>
 
       {showForm && !editing && <div className="card" style={{ marginBottom: 14 }}>{formBody}</div>}
 
@@ -452,102 +454,101 @@ export default function InvoicesClient({ prefill, invoices, customers, orders, d
       )}
 
       {filtered.length === 0 && !showForm && (
-        <div className="empty">Nothing here yet. Create your first invoice or quotation above.</div>
+        <div className="empty">No documents here yet. Create an invoice or quote to get started.</div>
       )}
 
-      <div className="stack stagger">
-        {filtered.map((inv) => {
-          const t2 = totalsOf(Array.isArray(inv.items) ? inv.items : [], inv.tax_rate, inv.discount);
-          const paid = Number(inv.paid) || 0;
-          const balance = Math.max(0, t2.total - paid);
-          const link = `${origin}/i/${inv.token}`;
-          return (
-            <div className="card" key={inv.id}>
-              <div className="row" style={{ borderBottom: "none", padding: 0 }}>
-                <div className="row-main">
-                  <div className="row-title">
-                    {inv.number}
-                    <span className="muted">
-                      {" · "}
-                      {inv.customer_id
-                        ? <Link href={`/customers/${inv.customer_id}`} className="link-green">{inv.customer_name}</Link>
-                        : inv.customer_name}
-                    </span>
-                  </div>
-                  <div className="row-sub">
-                    {KIND_LABEL[inv.kind]} · issued {fmtDate(inv.issue_date)}
-                    {inv.due_date ? ` · ${inv.kind === "quote" ? "valid until" : "due"} ${fmtDate(inv.due_date)}` : ""}
-                    {" · "}{money(t2.total)}
-                  </div>
-                  {inv.kind === "invoice" && paid > 0 && (
-                    <div className="row-sub">
-                      <span className={"balance-chip " + (balance > 0 ? "due" : "clear")}>
-                        {money(paid)} paid{balance > 0 ? ` · ${money(balance)} outstanding` : " · settled ✓"}
-                      </span>
-                    </div>
-                  )}
-                </div>
-                <div className="row-side">
-                  <span className={"pill " + (STATUS_STYLE[shownStatus(inv)] || "pill-gray")}>{shownStatus(inv)}</span>
-                </div>
-              </div>
-              <div className="row-side" style={{ marginTop: 10, justifyContent: "flex-start" }}>
-                <a className="btn btn-ghost btn-sm" href={`/i/${inv.token}`} target="_blank" rel="noreferrer">
-                  View / PDF
-                </a>
-                <CopyButton text={link} label="Copy share link" small />
-                {inv.kind === "invoice" && balance > 0 && (
-                  <button className="btn btn-sm btn-gold" onClick={() => startPay(inv, balance)}>
-                    Record payment
-                  </button>
-                )}
-                <select
-                  className="inline-select"
-                  value={inv.status}
-                  onChange={(e) => api("PATCH", { id: inv.id, status: e.target.value }, "Status updated")}
-                >
-                  {(inv.kind === "quote" ? ["draft", "sent", "accepted", "declined", "expired", "void"] : ["draft", "sent", "partial", "paid", "void"]).map((s) => (
-                    <option key={s} value={s}>{s}</option>
-                  ))}
-                </select>
-                {inv.kind === "quote" && (
-                  <button className="btn btn-ghost btn-sm"
-                    onClick={async () => {
-                      const res = await api("PATCH", { id: inv.id, convert: true });
-                      if (res.ok) {
-                        const d = await res.json().catch(() => ({}));
-                        toast(d.number ? `Converted to ${d.number}` : "Converted to invoice");
-                      }
-                    }}>
-                    Convert to invoice
-                  </button>
-                )}
-                {inv.opportunity_id ? (
-                  <Link href={`/crm/opportunities/${inv.opportunity_id}`} className="pill pill-gold">Deal →</Link>
-                ) : null}
-                {inv.order_id ? (
-                  <Link href={`/orders/${inv.order_id}`} className="pill pill-green">Order #{inv.order_id} →</Link>
-                ) : (
-                  <button className="btn btn-ghost btn-sm"
-                    onClick={async () => {
-                      const res = await api("PATCH", { id: inv.id, convertToOrder: true });
-                      const d = await res.json().catch(() => ({}));
-                      if (res.ok) {
-                        toast(d.orderId ? `Order #${d.orderId} created` : "Converted to order");
-                      } else {
-                        toast(d.error || "Could not convert to an order.", "err");
-                      }
-                    }}>
-                    → Convert to order
-                  </button>
-                )}
-                <button className="btn btn-ghost btn-sm" onClick={() => startEdit(inv)}>Edit</button>
-                <button className="btn-danger btn" onClick={() => removeInvoice(inv)}>Delete</button>
-              </div>
-            </div>
-          );
-        })}
-      </div>
+      {filtered.length > 0 && (
+        <div className="card" style={{ padding: "4px 10px" }}>
+          <div className="table-wrap">
+            <table className="dtable">
+              <thead>
+                <tr>
+                  <th>Document</th><th>Customer</th><th>Issued</th><th>Due</th>
+                  <th className="num">Amount</th><th>Status</th><th />
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map((inv) => {
+                  const t2 = totalsOf(Array.isArray(inv.items) ? inv.items : [], inv.tax_rate, inv.discount);
+                  const paid = Number(inv.paid) || 0;
+                  const balance = Math.max(0, t2.total - paid);
+                  const link = `${origin}/i/${inv.token}`;
+                  const shown = shownStatus(inv);
+                  const statuses = inv.kind === "quote" ? ["draft", "sent", "accepted", "declined", "expired", "void"] : ["draft", "sent", "partial", "paid", "void"];
+                  return (
+                    <tr key={inv.id}>
+                      <td>
+                        <a href={`/i/${inv.token}`} target="_blank" rel="noreferrer" className="rowlink doc-num">{inv.number}</a>
+                        <div className="sub">
+                          {KIND_LABEL[inv.kind]}
+                          {inv.order_id ? <> · <Link href={`/orders/${inv.order_id}`} className="link-green">order {inv.order_id}</Link></> : null}
+                          {inv.opportunity_id ? <> · <Link href={`/crm/opportunities/${inv.opportunity_id}`} className="link-green">deal</Link></> : null}
+                        </div>
+                      </td>
+                      <td>
+                        {inv.customer_id
+                          ? <Link href={`/customers/${inv.customer_id}`} className="rowlink">{inv.customer_name}</Link>
+                          : inv.customer_name}
+                      </td>
+                      <td>{fmtDate(inv.issue_date)}</td>
+                      <td>
+                        {inv.due_date ? fmtDate(inv.due_date) : "—"}
+                        {inv.kind === "quote" && inv.due_date && <div className="sub">valid until</div>}
+                      </td>
+                      <td className="num">
+                        <span className="fig" style={{ fontSize: 17 }}>{money(t2.total)}</span>
+                        {inv.kind === "invoice" && paid > 0 && (
+                          <div className="sub" style={{ color: balance > 0 ? "var(--rust)" : "var(--ok)" }}>
+                            {balance > 0 ? `${money(balance)} to go` : "settled"}
+                          </div>
+                        )}
+                      </td>
+                      <td>
+                        <span className={"status-select s-" + shown} title={shown !== inv.status ? `Shown as ${shown} — the valid-until date has passed` : undefined}>
+                          <i aria-hidden="true" />
+                          <select className="inline-select quiet" aria-label={`Status of ${inv.number}`} value={inv.status}
+                            onChange={(e) => api("PATCH", { id: inv.id, status: e.target.value }, "Status updated")}>
+                            {statuses.map((st) => <option key={st} value={st}>{st}</option>)}
+                          </select>
+                        </span>
+                      </td>
+                      <td className="num">
+                        <span className="row-actions">
+                          {inv.kind === "invoice" && balance > 0 && (
+                            <button className="btn btn-ghost btn-sm" onClick={() => startPay(inv, balance)}>Record payment</button>
+                          )}
+                          <MoreMenu label={`More for ${inv.number}`} items={[
+                            { label: "View or print", href: `/i/${inv.token}`, external: true },
+                            { label: "Copy share link", onClick: async () => {
+                              try { await navigator.clipboard.writeText(link); toast("Share link copied"); }
+                              catch { toast("Could not copy the link — open the document and copy it from the address bar.", "err"); }
+                            } },
+                            inv.kind === "quote" && { label: "Convert to invoice", onClick: async () => {
+                              const res = await api("PATCH", { id: inv.id, convert: true });
+                              if (res.ok) {
+                                const d = await res.json().catch(() => ({}));
+                                toast(d.number ? `Converted to ${d.number}` : "Converted to invoice");
+                              }
+                            } },
+                            !inv.order_id && { label: "Create order from this", onClick: async () => {
+                              const res = await api("PATCH", { id: inv.id, convertToOrder: true });
+                              const d = await res.json().catch(() => ({}));
+                              if (res.ok) toast(d.orderId ? `Order #${d.orderId} created` : "Order created");
+                              else toast(d.error || "Could not create an order from this document.", "err");
+                            } },
+                            { label: "Edit", onClick: () => startEdit(inv) },
+                            { label: "Delete", danger: true, onClick: () => removeInvoice(inv) },
+                          ]} />
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
     </>
   );
 }

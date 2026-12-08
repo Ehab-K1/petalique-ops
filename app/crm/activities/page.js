@@ -32,9 +32,9 @@ export default async function ActivitiesPage({ searchParams }) {
   return (
     <>
       <Nav user={user} />
-      <div className="page" style={{ maxWidth: 1200 }}>
+      <div className="page">
         <div className="page-title">Outreach &amp; activities</div>
-        <div className="page-sub">Every call, voicemail, DM, email, meeting and sample drop — logged in seconds, with the next follow-up scheduled from the same screen.</div>
+        <div className="page-sub">Every call, DM, email, meeting and sample drop — with the next follow-up set from the same screen.</div>
         <Activities acts={plain(acts)} targets={plain(targets)} users={plain(users)} me={{ id: user.id }} days={days} />
       </div>
     </>

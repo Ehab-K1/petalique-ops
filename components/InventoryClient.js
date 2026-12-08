@@ -1,5 +1,7 @@
 "use client";
 
+import { IconPlus } from "./icons";
+import { MoreMenu } from "./crm/kit";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { FreshMeter, fmtDate, money, localDateISO } from "./ui";
@@ -119,9 +121,12 @@ export default function InventoryClient({ batches, openOrders }) {
 
   return (
     <>
-      <button className="btn btn-block" onClick={() => { setShowForm(!showForm); setEditing(null); setForm(BLANK); }} style={{ marginBottom: 14 }}>
-        {showForm ? "Close" : "+ Log new stem intake"}
-      </button>
+      <div className="toolbar">
+        <span style={{ marginLeft: "auto" }} />
+        <button className={"btn btn-sm" + (showForm ? " btn-ghost" : "")} onClick={() => { setShowForm(!showForm); setEditing(null); setForm(BLANK); }}>
+          {showForm ? "Close form" : <><IconPlus size={14} /> Log new stem intake</>}
+        </button>
+      </div>
 
       {showForm && !editing && (
         <div className="card" style={{ marginBottom: 14 }}>{formBody}</div>
@@ -139,86 +144,76 @@ export default function InventoryClient({ batches, openOrders }) {
         </div>
       )}
 
-      <div className="stack stagger">
-        {batches.map((item) => {
-          const active = item.status === "available" || item.status === "reserved";
-          const assigned = openOrders.find((o) => o.id === item.assigned_order_id);
-          return (
-            <div className="card" key={item.id}>
-              <div className="row" style={{ borderBottom: "none", padding: 0 }}>
-                <div className="row-main">
-                  <div className="row-title">{item.variety}</div>
-                  <div className="row-sub">
-                    In {fmtDate(item.intake_date)}
-                    {item.source ? ` · ${item.source}` : ""}
-                    {item.unit_cost != null ? ` · ${money(item.unit_cost)}/stem` : ""}
-                  </div>
-                </div>
-                <div className="row-side">
-                  {active ? (
-                    <FreshMeter intakeDate={item.intake_date} />
-                  ) : (
-                    <span className="pill pill-gray">{item.status === "used" ? "Used up" : "Waste"}</span>
-                  )}
-                </div>
-              </div>
-
-              <div className="row-side" style={{ marginTop: 10, justifyContent: "flex-start" }}>
-                <span className="muted">Qty</span>
-                <input
-                  type="number"
-                  min="0"
-                  defaultValue={item.quantity}
-                  style={{ width: 80, padding: "4px 8px", fontSize: 13 }}
-                  onBlur={(e) => {
-                    const v = parseInt(e.target.value, 10);
-                    if (Number.isFinite(v) && v !== item.quantity) api("PATCH", { id: item.id, quantity: v }, "Quantity updated");
-                  }}
-                  disabled={!active}
-                />
-                {active && (
-                  <>
-                    <select
-                      className="inline-select"
-                      value={item.assigned_order_id || ""}
-                      onChange={(e) => api("PATCH", { id: item.id, assigned_order_id: e.target.value || null }, "Assignment updated")}
-                    >
-                      <option value="">Available</option>
-                      {openOrders.map((o) => (
-                        <option key={o.id} value={o.id}>
-                          {o.customer_name} · {fmtDate(o.delivery_date)}
-                        </option>
-                      ))}
-                    </select>
-                    <button className="btn btn-ghost btn-sm" onClick={() => api("PATCH", { id: item.id, status: "used" }, "Marked used")}>
-                      Mark used
-                    </button>
-                    <button className="btn btn-ghost btn-sm" onClick={() => api("PATCH", { id: item.id, status: "waste" }, "Marked waste")}>
-                      Waste
-                    </button>
-                  </>
-                )}
-                {assigned && active && (
-                  <span className="pill pill-wine">→ {assigned.customer_name}</span>
-                )}
-                <button className="btn btn-ghost btn-sm" onClick={() => startEdit(item)}>Edit</button>
-                {confirmId === item.id ? (
-                  <>
-                    <span className="error-text">Delete?</span>
-                    <button className="btn btn-sm" style={{ background: "#a04a2e" }}
-                      onClick={() => { api("DELETE", { id: item.id }, "Batch deleted"); setConfirmId(null); }}>
-                      Yes
-                    </button>
-                    <button className="btn btn-ghost btn-sm" onClick={() => setConfirmId(null)}>No</button>
-                  </>
-                ) : (
-                  <button className="btn-danger btn" onClick={() => setConfirmId(item.id)}>Delete</button>
-                )}
-              </div>
-            </div>
-          );
-        })}
-      </div>
+      {batches.length > 0 && (
+        <div className="card" style={{ padding: "4px 10px" }}>
+          <div className="table-wrap">
+            <table className="dtable">
+              <thead>
+                <tr><th>Stems</th><th>Freshness</th><th className="num">On hand</th><th>Set aside for</th><th /></tr>
+              </thead>
+              <tbody>
+                {batches.map((item) => {
+                  const active = item.status === "available" || item.status === "reserved";
+                  return (
+                    <tr key={item.id} style={active ? undefined : { opacity: 0.6 }}>
+                      <td>
+                        <span style={{ fontWeight: 650 }}>{item.variety}</span>
+                        <div className="sub">
+                          In {fmtDate(item.intake_date)}
+                          {item.source ? `, from ${item.source}` : ""}
+                          {item.unit_cost != null ? `, ${money(item.unit_cost)} a stem` : ""}
+                        </div>
+                      </td>
+                      <td>
+                        {active ? <FreshMeter intakeDate={item.intake_date} />
+                          : <span className="pill pill-gray">{item.status === "used" ? "Used up" : "Wasted"}</span>}
+                      </td>
+                      <td className="num">
+                        <input type="number" min="0" defaultValue={item.quantity} aria-label={`Stems of ${item.variety} on hand`}
+                          className="qty-in" disabled={!active}
+                          onBlur={(e) => {
+                            const v = parseInt(e.target.value, 10);
+                            if (Number.isFinite(v) && v !== item.quantity) api("PATCH", { id: item.id, quantity: v }, "Quantity updated");
+                          }} />
+                      </td>
+                      <td>
+                        {active ? (
+                          <select className="inline-select quiet" aria-label={`Set ${item.variety} aside for an order`} value={item.assigned_order_id || ""}
+                            onChange={(e) => api("PATCH", { id: item.id, assigned_order_id: e.target.value || null }, "Assignment updated")}>
+                            <option value="">Not set aside</option>
+                            {openOrders.map((o) => (
+                              <option key={o.id} value={o.id}>{o.customer_name}, {fmtDate(o.delivery_date)}</option>
+                            ))}
+                          </select>
+                        ) : <span className="muted">—</span>}
+                      </td>
+                      <td className="num">
+                        {confirmId === item.id ? (
+                          <span className="row-actions">
+                            <span className="error-text" style={{ marginRight: 6 }}>Delete this batch for good?</span>
+                            <button className="btn btn-sm" style={{ background: "var(--rust)" }}
+                              onClick={() => { api("DELETE", { id: item.id }, "Batch deleted"); setConfirmId(null); }}>Delete</button>
+                            <button className="btn btn-ghost btn-sm" onClick={() => setConfirmId(null)}>Keep</button>
+                          </span>
+                        ) : (
+                          <span className="row-actions">
+                            {active && <button className="btn btn-ghost btn-sm" onClick={() => api("PATCH", { id: item.id, status: "used" }, "Marked used")}>Used up</button>}
+                            <MoreMenu label={`More for ${item.variety}`} items={[
+                              active && { label: "Mark as waste", onClick: () => api("PATCH", { id: item.id, status: "waste" }, "Marked waste") },
+                              { label: "Edit batch", onClick: () => startEdit(item) },
+                              { label: "Delete batch", danger: true, onClick: () => setConfirmId(item.id) },
+                            ]} />
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
     </>
   );
 }

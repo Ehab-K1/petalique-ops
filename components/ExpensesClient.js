@@ -1,5 +1,7 @@
 "use client";
 
+import { IconPlus } from "./icons";
+import { MoreMenu } from "./crm/kit";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { fmtDate, money, Leaderboard, localDateISO } from "./ui";
@@ -218,11 +220,11 @@ export default function ExpensesClient({ expenses, thisMonth, lastMonth, thisYea
           <option value="all">All categories</option>
           {CATEGORIES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
         </select>
+        <span style={{ marginLeft: "auto" }} />
+        <button className={"btn btn-sm" + (showForm ? " btn-ghost" : "")} onClick={() => { setShowForm(!showForm); setEditing(null); setForm(BLANK); }}>
+          {showForm ? "Close form" : <><IconPlus size={14} /> Log expense</>}
+        </button>
       </div>
-
-      <button className="btn btn-block" onClick={() => { setShowForm(!showForm); setEditing(null); setForm(BLANK); }} style={{ marginBottom: 14 }}>
-        {showForm ? "Close" : "+ Log expense"}
-      </button>
 
       {showForm && !editing && <div className="card" style={{ marginBottom: 14 }}>{formBody}</div>}
 
@@ -236,32 +238,40 @@ export default function ExpensesClient({ expenses, thisMonth, lastMonth, thisYea
         <div className="empty">No expenses match. Log flower buys, materials, services, legal fees, payroll — everything.</div>
       )}
 
-      <div className="stack stagger">
-        {filtered.map((x) => (
-          <div className="card" key={x.id}>
-            <div className="row" style={{ borderBottom: "none", padding: 0 }}>
-              <div className="row-main">
-                <div className="row-title">
-                  {money(x.amount)}
-                  <span className="muted"> · {x.description}</span>
-                </div>
-                <div className="row-sub">
-                  {fmtDate(x.expense_date)}
-                  {x.vendor ? ` · ${x.vendor}` : ""}
-                  {x.method ? ` · ${x.method}` : ""}
-                </div>
-                {x.notes && <div className="row-sub">Note: {x.notes}</div>}
-              </div>
-              <div className="row-side">
-                <span className="pill pill-wine">{catLabel(x.category)}</span>
-                {x.recurring && <span className="pill pill-gold">Recurring</span>}
-                <button className="btn btn-ghost btn-sm" onClick={() => startEdit(x)}>Edit</button>
-                <button className="btn-danger btn" onClick={() => removeExpense(x)}>Delete</button>
-              </div>
-            </div>
+      {filtered.length > 0 && (
+        <div className="card" style={{ padding: "4px 10px" }}>
+          <div className="table-wrap">
+            <table className="dtable">
+              <thead>
+                <tr><th>Date</th><th>What</th><th>Category</th><th>Paid with</th><th className="num">Amount</th><th /></tr>
+              </thead>
+              <tbody>
+                {filtered.map((x) => (
+                  <tr key={x.id}>
+                    <td>{fmtDate(x.expense_date)}</td>
+                    <td>
+                      <span style={{ fontWeight: 600 }}>{x.description}</span>
+                      {(x.vendor || x.notes) && <div className="sub">{[x.vendor, x.notes].filter(Boolean).join(" — ")}</div>}
+                    </td>
+                    <td>
+                      <span className="pill pill-wine">{catLabel(x.category)}</span>
+                      {x.recurring && <span className="pill pill-gold" style={{ marginLeft: 6 }}>Recurring</span>}
+                    </td>
+                    <td>{x.method || <span className="muted">—</span>}</td>
+                    <td className="num"><span className="fig" style={{ fontSize: 17 }}>{money(x.amount)}</span></td>
+                    <td className="num">
+                      <MoreMenu label="More for this expense" items={[
+                        { label: "Edit expense", onClick: () => startEdit(x) },
+                        { label: "Delete expense", danger: true, onClick: () => removeExpense(x) },
+                      ]} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-        ))}
-      </div>
+        </div>
+      )}
     </>
   );
 }

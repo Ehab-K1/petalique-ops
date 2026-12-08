@@ -36,9 +36,9 @@ export default async function ContractsPage() {
   return (
     <>
       <Nav user={user} />
-      <div className="page" style={{ maxWidth: 1240 }}>
+      <div className="page">
         <div className="page-title">Contracts &amp; purchase orders</div>
-        <div className="page-sub">Standing agreements with venues, hotels, offices and retailers — and every PO they send, from review to order, invoice and payment.</div>
+        <div className="page-sub">Standing agreements and every PO they send — from review to order, invoice and payment.</div>
         <Contracts contracts={plain(contracts)} pos={plain(posWithTotals)} accounts={plain(accounts)} opps={plain(opps)}
           users={plain(users)} agreements={plain(agreements)} taxRate={Number(business.tax_rate) || 13}
           canEdit={can(user, "crm.contracts", crm)} />

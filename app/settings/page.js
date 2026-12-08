@@ -22,7 +22,7 @@ export default async function SettingsPage() {
       <div className="page">
         <div className="page-title">Settings</div>
         <div className="page-sub">
-          Your business profile, the product catalog that powers the order form, and the trash where deleted things can be recovered.
+          Business profile, the catalog behind your order form, and the trash.
         </div>
         <SettingsClient business={plain(business)} catalog={plain(catalog)} />
       </div>

@@ -27,7 +27,7 @@ export default async function OrdersPage() {
       <div className="page">
         <div className="page-title">Orders</div>
         <div className="page-sub">
-          Every delivery and pickup — as a list, a drag-and-drop pipeline, or a calendar. Click any order to open its full record.
+          Every delivery and pickup — as a list, a board or a calendar.
         </div>
         <OrdersClient orders={plain(orders)} customers={plain(customers)} users={plain(users)} />
       </div>

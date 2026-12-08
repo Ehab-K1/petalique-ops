@@ -72,9 +72,9 @@ export default async function RetentionPage() {
   return (
     <>
       <Nav user={user} />
-      <div className="page" style={{ maxWidth: 1240 }}>
+      <div className="page">
         <div className="page-title">Retention &amp; re-engagement</div>
-        <div className="page-sub">Who to bring back, and when. Opted-out customers are never included; anyone whose CASL consent has lapsed is flagged so you phone rather than email.</div>
+        <div className="page-sub">Who to bring back, and when. Opted-out customers never appear; lapsed consent is flagged so you call instead.</div>
         <SalesSubNav canTeam={can(user, "crm.team", crm)} />
         <Retention lists={plain({ lapsed, occ, vip, valentines, mothers, nurture })} canExport={can(user, "crm.export", crm)} />
       </div>

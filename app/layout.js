@@ -1,23 +1,24 @@
+import "@fontsource-variable/bodoni-moda/opsz.css";
+import "@fontsource-variable/bodoni-moda/opsz-italic.css";
+import "@fontsource-variable/hanken-grotesk/index.css";
+import "./theme.css";
 import "./globals.css";
 import { Toaster } from "@/components/client";
+import { BRAND, brandStyle } from "@/lib/brand";
 
 export const metadata = {
-  title: "Petalique Flora — Studio Operations",
-  description: "Inventory, orders, payments, invoicing, and planning for Petalique Flora.",
+  title: `${BRAND.name} ${BRAND.sub} — ${BRAND.product}`,
+  description: `Orders, stems, invoices and sales for ${BRAND.name} ${BRAND.sub}.`,
 };
 
+export const viewport = { themeColor: "#ece4d6" };
+
 export default function RootLayout({ children }) {
+  const override = brandStyle();
   return (
     <html lang="en">
-      <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link
-          href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,650&family=Inter:wght@400;500;600;700&display=swap"
-          rel="stylesheet"
-        />
-      </head>
       <body>
+        {override && <style dangerouslySetInnerHTML={{ __html: override }} />}
         {children}
         <Toaster />
       </body>

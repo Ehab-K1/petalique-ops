@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { MoreMenu } from "./crm/kit";
 import { fmtDate, fmtDateLong, money, StatusPill, localDateISO } from "./ui";
 import { Modal, toast, toastUndo } from "./client";
 import OrderForm, { orderToForm } from "./OrderForm";
@@ -122,19 +123,18 @@ export default function OrderDetail({ order, payments, invoices, activity, custo
         <div>
           <div className="detail-title">
             {order.customer_id
-              ? <Link href={`/customers/${order.customer_id}`} className="link-green">{order.customer_name}</Link>
+              ? <Link href={`/customers/${order.customer_id}`}>{order.customer_name}</Link>
               : order.customer_name}
-            {total > 0 && <span className="muted" style={{ fontSize: 19 }}>· {money(total)}</span>}
-            <StatusPill status={order.status} />
-            {order.source === "webform" && <span className="pill pill-gold">Web form</span>}
-            {order.source === "invoice" && <span className="pill pill-gold">From invoice</span>}
-            {order.opportunity_id && <Link href={`/crm/opportunities/${order.opportunity_id}`} className="pill pill-gold">Sales deal →</Link>}
-            {order.po_id && <Link href={`/crm/po/${order.po_id}`} className="pill pill-gold">PO →</Link>}
+            {total > 0 && <span className="fig" style={{ fontSize: 26, color: "var(--ink)" }}>{money(total)}</span>}
           </div>
-          <div className="detail-sub">
-            {isPickup ? "Pickup" : "Delivery"} · {fmtDateLong(order.delivery_date)}
-            {order.delivery_time ? ` at ${order.delivery_time}` : ""}
-            {order.occasion ? ` · ${order.occasion}` : ""}
+          <div className="detail-sub" style={{ display: "flex", alignItems: "center", gap: "6px 14px", flexWrap: "wrap" }}>
+            <StatusPill status={order.status} />
+            <span>{isPickup ? "Pickup" : "Delivery"} on {fmtDateLong(order.delivery_date)}{order.delivery_time ? `, ${order.delivery_time}` : ""}</span>
+            {order.occasion && <span>{order.occasion}</span>}
+            {order.source === "webform" && <span className="pill pill-gold">Came in from the order form</span>}
+            {order.source === "invoice" && <span className="pill pill-gold">Made from an invoice</span>}
+            {order.opportunity_id && <Link href={`/crm/opportunities/${order.opportunity_id}`} className="pill pill-red">Sales deal</Link>}
+            {order.po_id && <Link href={`/crm/po/${order.po_id}`} className="pill pill-red">Purchase order</Link>}
           </div>
         </div>
         <div className="detail-actions">
@@ -145,7 +145,7 @@ export default function OrderDetail({ order, payments, invoices, activity, custo
           {cancelled && (
             <button className="btn btn-ghost btn-sm" onClick={() => setStatus("pending")}>Reopen order</button>
           )}
-          <button className="btn-danger btn" onClick={removeOrder}>Delete</button>
+          <MoreMenu label="More for this order" items={[{ label: "Delete order", danger: true, onClick: removeOrder }]} />
         </div>
       </div>
 
@@ -309,7 +309,7 @@ export default function OrderDetail({ order, payments, invoices, activity, custo
                   {customer.order_count} order{customer.order_count === 1 ? "" : "s"} · {money(customer.lifetime)} lifetime
                 </div>
                 <Link href={`/customers/${customer.id}`} className="btn btn-ghost btn-sm" style={{ marginTop: 10 }}>
-                  View full history →
+                  View full history
                 </Link>
               </>
             ) : (

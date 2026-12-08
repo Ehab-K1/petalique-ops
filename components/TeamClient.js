@@ -138,7 +138,7 @@ export default function TeamClient({ users, me }) {
                 confirmId === u.id ? (
                   <>
                     <span className="error-text">Remove?</span>
-                    <button className="btn btn-sm" style={{ background: "#a04a2e" }}
+                    <button className="btn btn-sm" style={{ background: "var(--rust)" }}
                       onClick={() => { api("DELETE", { id: u.id }, "Removed"); setConfirmId(null); }}>
                       Yes
                     </button>

@@ -77,11 +77,12 @@ export default function Profile(props) {
       <div className="detail-head">
         <div>
           <div className="detail-title">
+            <span className="monogram lg" aria-hidden="true">{(r.name || "?").trim().charAt(0).toUpperCase()}</span>
             {r.name}
             <span className="pill pill-gray" style={{ textTransform: "capitalize" }}>{r.status}</span>
             {r.archived_at && <span className="pill pill-amber">Archived</span>}
             {!isAccount && r.consent_type === "unsubscribed" && <span className="pill pill-rust">Opted out</span>}
-            {r.customer_id && <Link className="pill pill-green" href={`/customers/${r.customer_id}`}>Customer record →</Link>}
+            {r.customer_id && <Link className="pill pill-green" href={`/customers/${r.customer_id}`}>Customer record</Link>}
           </div>
           <div className="detail-sub">
             {isAccount

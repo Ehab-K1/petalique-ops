@@ -17,7 +17,7 @@ export default async function ImportPage() {
       <div className="page">
         <div className="crumbs"><Link href="/crm/leads">Leads &amp; prospects</Link><span>›</span><span>Import</span></div>
         <div className="page-title">Import prospects from CSV</div>
-        <div className="page-sub">ZoomInfo, Apollo and spreadsheet exports. You'll see every row, every duplicate and every problem before anything is saved.</div>
+        <div className="page-sub">ZoomInfo, Apollo or a spreadsheet. You review every row and duplicate before anything is saved.</div>
         <ImportWizard users={plain(users)} me={{ id: user.id }} />
       </div>
     </>

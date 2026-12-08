@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { BloomMark } from "@/components/ui";
+import { Garland } from "@/components/ui";
+import { BRAND } from "@/lib/brand";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -26,45 +27,42 @@ export default function LoginPage() {
       router.refresh();
     } else {
       const data = await res.json().catch(() => ({}));
-      setError(data.error || "Login failed. Check your email and password.");
+      setError(data.error || "That email and password don't match. Check both and try again.");
     }
   }
 
   return (
     <div className="login-wrap">
-      <div className="card login-card">
-        <div className="login-logo">
-          <div className="mark"><BloomMark size={44} /></div>
-          <div className="name">Petalique Flora</div>
-          <div className="sub">Studio operations — team sign in</div>
+      <div className="login-art" aria-hidden="true">
+        <div>
+          <div className="wm-name">{BRAND.name}</div>
+          <div className="wm-sub">{BRAND.sub}</div>
         </div>
-        <form className="stack" onSubmit={submit}>
-          <label className="field">
-            <span>Email</span>
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              autoComplete="email"
-              required
-            />
-          </label>
-          <label className="field">
-            <span>Password</span>
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              autoComplete="current-password"
-              required
-            />
-          </label>
-          {error && <div className="error-text">{error}</div>}
-          <button className="btn btn-block" type="submit" disabled={loading}>
-            {loading ? "Signing in..." : "Sign in"}
-          </button>
-        </form>
+        <Garland className="gajra-line" />
+        <p className="wm-line">{BRAND.line}</p>
       </div>
+      <main className="login-side">
+        <div className="login-card">
+          <div className="login-logo">
+            <h1 className="name">Welcome back</h1>
+            <p className="sub">Sign in to the {BRAND.name} {BRAND.product.toLowerCase()}.</p>
+          </div>
+          <form className="stack" onSubmit={submit}>
+            <label className="field">
+              <span>Email</span>
+              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required />
+            </label>
+            <label className="field">
+              <span>Password</span>
+              <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />
+            </label>
+            {error && <div className="error-text" role="alert">{error}</div>}
+            <button className="btn btn-block" type="submit" disabled={loading} style={{ marginTop: 4, padding: "12px 18px" }}>
+              {loading ? "Signing in…" : "Sign in"}
+            </button>
+          </form>
+        </div>
+      </main>
     </div>
   );
 }

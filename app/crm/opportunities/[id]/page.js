@@ -55,7 +55,7 @@ export default async function OpportunityPage({ params }) {
   return (
     <>
       <Nav user={user} />
-      <div className="page" style={{ maxWidth: 1240 }}>
+      <div className="page">
         <OpportunityDetail
           opp={plain(opp)} contact={plain(contact)} account={plain(account)} customer={plain(customer)}
           contacts={plain(contacts)} tasks={plain(tasks)} activities={plain(activities)} audit={plain(audit)}

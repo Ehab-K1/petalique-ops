@@ -72,7 +72,7 @@ export default async function InvoicesPage({ searchParams }) {
       <div className="page">
         <div className="page-title">Invoices &amp; quotations</div>
         <div className="page-sub">
-          Share as a link or PDF. Record payments against them and the invoice, its order, and the dashboard all update together.
+          Share as a link or PDF. Payments update the invoice, its order and the dashboard together.
         </div>
         <InvoicesClient
           prefill={prefill ? JSON.parse(JSON.stringify(prefill)) : null}

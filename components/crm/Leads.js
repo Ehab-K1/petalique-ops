@@ -4,11 +4,11 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Segmented, toast, toastUndo } from "../client";
-import { send, Opt, fmtWhen, dateLabel, localToday, money0 } from "./kit";
+import { send, Opt, fmtWhen, dateLabel, localToday, money0, MoreFilters, MoreMenu } from "./kit";
 import LeadForm from "./LeadForm";
 import { INDUSTRIES, OCCASIONS, LEAD_SOURCES } from "@/lib/crm-constants";
 import { fmtDate } from "../ui";
-import { IconUpload } from "../icons";
+import { IconUpload, IconArchive, IconUndo } from "../icons";
 
 export default function Leads({ accounts, people, users, me, archived, canReassign, canExport }) {
   const router = useRouter();
@@ -65,7 +65,7 @@ export default function Leads({ accounts, people, users, me, archived, canReassi
 
   function ownerSelect(r) {
     return (
-      <select className="inline-select" value={r.owner_id || ""} aria-label="Owner"
+      <select className="inline-select quiet" value={r.owner_id || ""} aria-label="Owner"
         disabled={!canReassign && r.owner_id && r.owner_id !== me.id}
         onChange={(e) => patch(r, { owner_id: e.target.value || null, cascade: true }, "Owner updated")}>
         <option value="">Unassigned</option>
@@ -82,6 +82,15 @@ export default function Leads({ accounts, people, users, me, archived, canReassi
     <>
       <div className="filters">
         <Segmented options={[["b2b", `Businesses (${accounts.length})`], ["b2c", `People (${people.length})`]]} value={kind} onChange={(v) => { setKind(v); setSeg(""); setStatus(""); }} />
+        <span className="spacer" />
+        <button className="btn btn-sm" onClick={() => setCreating(kind)}>+ New {kind === "b2b" ? "prospect" : "lead"}</button>
+        <Link className="btn btn-ghost btn-sm" href="/crm/leads/import" title="ZoomInfo, Apollo or any spreadsheet"><IconUpload size={13} /> Import CSV</Link>
+        <MoreMenu items={[
+          canExport && { label: `Export ${kind === "b2b" ? "businesses" : "people"} to CSV`, onClick: exportCsv },
+          { label: archived ? "Back to active leads" : "View archived leads", href: archived ? "/crm/leads" : "/crm/leads?archived=1" },
+        ]} />
+      </div>
+      <div className="filters">
         <div className="search">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="7" /><path d="M21 21l-4.3-4.3" /></svg>
           <input placeholder="Search name, email, phone, city, notes…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search leads" />
@@ -91,18 +100,14 @@ export default function Leads({ accounts, people, users, me, archived, canReassi
           <option value="">All owners</option><option value={String(me.id)}>Mine</option><option value="none">Unassigned</option>
           <Opt pairs={users.filter((u) => u.id !== me.id).map((u) => [String(u.id), u.name])} />
         </select>
-        <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status"><option value="">Any status</option><Opt pairs={statuses} /></select>
-        <select value={seg} onChange={(e) => setSeg(e.target.value)} aria-label={kind === "b2b" ? "Industry" : "Occasion"}>
-          <option value="">{kind === "b2b" ? "All industries" : "All occasions"}</option><Opt pairs={kind === "b2b" ? INDUSTRIES : OCCASIONS} />
-        </select>
-        <select value={source} onChange={(e) => setSource(e.target.value)} aria-label="Source"><option value="">All sources</option><Opt pairs={LEAD_SOURCES} /></select>
-      </div>
-      <div className="filters">
-        <button className="btn btn-sm" onClick={() => setCreating(kind)}>+ New {kind === "b2b" ? "business prospect" : "B2C lead"}</button>
-        <Link className="btn btn-ghost btn-sm" href="/crm/leads/import"><IconUpload size={13} /> Import CSV (ZoomInfo, Apollo, spreadsheet)</Link>
-        {canExport && <button className="btn btn-ghost btn-sm" onClick={exportCsv}>Export CSV</button>}
-        <Link className="btn btn-ghost btn-sm" href={archived ? "/crm/leads" : "/crm/leads?archived=1"}>{archived ? "← Active leads" : "Archived"}</Link>
-        <span className="muted" style={{ marginLeft: "auto" }}>{filtered.length} shown</span>
+        <MoreFilters count={[status, seg, source].filter(Boolean).length} onClear={() => { setStatus(""); setSeg(""); setSource(""); }}>
+          <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status"><option value="">Any status</option><Opt pairs={statuses} /></select>
+          <select value={seg} onChange={(e) => setSeg(e.target.value)} aria-label={kind === "b2b" ? "Industry" : "Occasion"}>
+            <option value="">{kind === "b2b" ? "All industries" : "All occasions"}</option><Opt pairs={kind === "b2b" ? INDUSTRIES : OCCASIONS} />
+          </select>
+          <select value={source} onChange={(e) => setSource(e.target.value)} aria-label="Source"><option value="">All sources</option><Opt pairs={LEAD_SOURCES} /></select>
+        </MoreFilters>
+        {filtered.length !== list.length && <span className="muted">{filtered.length} of {list.length} shown</span>}
       </div>
 
       {filtered.length === 0 && (
@@ -141,14 +146,19 @@ export default function Leads({ accounts, people, users, me, archived, canReassi
                       <td>{r.occasion || "—"}{r.required_date && <div className="sub">{fmtDate(r.required_date)}</div>}</td>
                       <td className="num">{r.budget ? money0(r.budget) : "—"}</td>
                     </>}
-                    <td><span className="pill pill-gray">{statusLabel[r.status] || r.status}</span>
+                    <td><span className={"pill " + (r.status === "customer" ? "pill-green" : r.status === "qualified" ? "pill-gold" : "pill-gray")}>{statusLabel[r.status] || r.status}</span>
                       {r.open_deals > 0 && <div className="sub">{r.open_deals} open deal{r.open_deals > 1 ? "s" : ""}</div>}
                       {r.consent_type === "unsubscribed" && <div className="sub" style={{ color: "var(--rust)" }}>opted out</div>}</td>
                     <td>{ownerSelect(r)}</td>
                     <td>{r.last_contact ? fmtWhen(r.last_contact) : "Never"}</td>
                     <td style={r.next_follow_up && String(r.next_follow_up).slice(0, 10) < today ? { color: "var(--rust)" } : undefined}>
                       {r.next_follow_up ? dateLabel(r.next_follow_up, today) : "—"}</td>
-                    <td><button className="btn btn-ghost btn-sm" onClick={() => archive(r)}>{archived ? "Restore" : "Archive"}</button></td>
+                    <td style={{ width: 40 }}>
+                      <button className={"icon-btn row-act" + (archived ? "" : " danger")} onClick={() => archive(r)}
+                        title={archived ? `Restore ${r.name}` : `Archive ${r.name}`} aria-label={archived ? `Restore ${r.name}` : `Archive ${r.name}`}>
+                        {archived ? <IconUndo size={14} /> : <IconArchive size={14} />}
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -177,7 +187,10 @@ export default function Leads({ accounts, people, users, me, archived, canReassi
               </div>
               <div className="lc-row" style={{ justifyContent: "space-between", alignItems: "center" }}>
                 <span className="muted" style={{ fontSize: 12 }}>{r.owner_name || "Unassigned"} · {r.last_contact ? fmtWhen(r.last_contact) : "never contacted"}</span>
-                <button className="btn btn-ghost btn-sm" onClick={() => archive(r)}>{archived ? "Restore" : "Archive"}</button>
+                <button className={"icon-btn" + (archived ? "" : " danger")} onClick={() => archive(r)}
+                  title={archived ? "Restore" : "Archive"} aria-label={archived ? `Restore ${r.name}` : `Archive ${r.name}`}>
+                  {archived ? <IconUndo size={14} /> : <IconArchive size={14} />}
+                </button>
               </div>
             </div>
           ))}

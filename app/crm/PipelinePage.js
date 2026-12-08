@@ -16,17 +16,17 @@ export default async function PipelinePage({ pipeline }) {
     <>
       <Nav user={user} />
       <div className="page page-wide">
-        <div className="detail-head" style={{ marginBottom: 6 }}>
+        <div className="page-head">
           <div>
             <div className="page-title">{isB2B ? "B2B pipeline" : "B2C pipeline"}</div>
-            <div className="page-sub" style={{ marginBottom: 0 }}>
+            <div className="page-sub">
               {isB2B
-                ? "Planners, venues, hotels, offices and retailers — from first call to a standing order. Drag a deal or use its menu to move it."
-                : "Weddings, events and personal occasions — from inquiry to a confirmed, deposited order. Web-form inquiries land here automatically."}
+                ? "Planners, venues, hotels, offices and retailers — first call to standing order."
+                : "Weddings, events and occasions — inquiry to deposit. Web-form requests land here on their own."}
             </div>
           </div>
           <div className="detail-actions">
-            <Link className="btn btn-sm" href={`/crm/leads?new=${pipeline}`}>+ New {isB2B ? "prospect" : "lead"}</Link>
+            <Link className="btn btn-sm" href={`/crm/leads?new=${pipeline}`}>New {isB2B ? "prospect" : "lead"}</Link>
             <Link className="btn btn-ghost btn-sm" href="/crm/leads/import">Import CSV</Link>
           </div>
         </div>

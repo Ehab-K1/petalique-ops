@@ -1,10 +1,11 @@
 import Nav from "@/components/Nav";
 import Link from "next/link";
+import { Fragment } from "react";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { StatusPill, FreshMeter, fmtDate, money, RevExpChart, Donut, Leaderboard } from "@/components/ui";
-import { CountUp, Tilt } from "@/components/client";
-import { todayISO } from "@/lib/dates";
+import { StatusPill, FreshMeter, money, RevExpChart, Donut, Leaderboard } from "@/components/ui";
+import { CountUp } from "@/components/client";
+import { todayISO, addDays } from "@/lib/dates";
 
 export const dynamic = "force-dynamic";
 
@@ -15,10 +16,35 @@ function deltaBadge(current, previous) {
   const pct = ((cur - prev) / prev) * 100;
   const up = pct >= 0;
   return (
-    <span className={"stat-delta " + (up ? "delta-up" : "delta-down")}>
+    <span className={up ? "delta-up" : "delta-down"} style={{ fontWeight: 600 }}>
       {up ? "▲" : "▼"} {Math.abs(pct).toFixed(0)}% vs last month
     </span>
   );
+}
+
+const WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
+const count = (n, one, many) => `${WORDS[n] ?? n} ${n === 1 ? one : many}`;
+const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+const money0 = (n) => "$" + Math.round(Number(n) || 0).toLocaleString("en-CA");
+const iso = (d) => (d instanceof Date ? d.toISOString().slice(0, 10) : String(d).slice(0, 10));
+
+function dayName(d, today) {
+  if (d === today) return "Today";
+  if (d === addDays(today, 1)) return "Tomorrow";
+  if (d < today) return "Past due";
+  return new Date(d + "T12:00:00").toLocaleDateString("en-CA", { weekday: "long" });
+}
+
+/* The server runs on UTC; greetings and dates follow the studio's clock. */
+function greeting() {
+  const h = Number(new Intl.DateTimeFormat("en-CA", { hour: "numeric", hourCycle: "h23", timeZone: "America/Toronto" }).format(new Date()));
+  return h < 12 ? "morning" : h < 17 ? "afternoon" : "evening";
+}
+function longDate(d) {
+  return new Date(d + "T12:00:00").toLocaleDateString("en-CA", { weekday: "long", month: "long", day: "numeric" });
+}
+function shortDay(d) {
+  return new Date(d + "T12:00:00").toLocaleDateString("en-CA", { weekday: "short", month: "short", day: "numeric" });
 }
 
 function timeAgo(ts) {
@@ -53,313 +79,341 @@ export default async function Dashboard() {
   const user = await requireUser();
   const sql = await db();
   const __today = todayISO(); // studio-local date (the database clock is UTC)
+  const weekEnd = addDays(__today, 6);
+  const crmReady = !!globalThis.__pfSchemaReady4;
 
-  const upcoming = await sql`
-    SELECT o.*, u.name AS assigned_name FROM orders o
-    LEFT JOIN users u ON u.id = o.assigned_user_id
-    WHERE o.deleted_at IS NULL AND o.status NOT IN ('delivered','picked_up','cancelled')
-    ORDER BY o.delivery_date ASC, o.delivery_time ASC
-    LIMIT 10`;
-
-  const overdue = await sql`
-    SELECT COUNT(*)::int AS c FROM orders
-    WHERE deleted_at IS NULL AND delivery_date < ${__today}::date AND status NOT IN ('delivered','picked_up','cancelled')`;
-
-  const dueToday = await sql`
-    SELECT COUNT(*)::int AS c FROM orders
-    WHERE deleted_at IS NULL AND delivery_date = ${__today}::date AND status NOT IN ('delivered','picked_up','cancelled')`;
-
-  const aging = await sql`
-    SELECT COUNT(*)::int AS c FROM inventory_batches
-    WHERE status = 'available' AND intake_date <= ${__today}::date - 7`;
-
-  const newInquiries = await sql`
-    SELECT COUNT(*)::int AS c FROM orders
-    WHERE deleted_at IS NULL AND source = 'webform' AND status = 'pending'`;
-
-  const thisMonth = await sql`
-    SELECT COALESCE(SUM(total),0)::numeric AS rev, COUNT(*)::int AS c
-    FROM orders
-    WHERE deleted_at IS NULL AND status IN ('delivered','picked_up') AND delivery_date >= date_trunc('month', ${__today}::date)`;
-
-  const lastMonth = await sql`
-    SELECT COALESCE(SUM(total),0)::numeric AS rev, COUNT(*)::int AS c
-    FROM orders
-    WHERE deleted_at IS NULL AND status IN ('delivered','picked_up')
-      AND delivery_date >= date_trunc('month', ${__today}::date) - INTERVAL '1 month'
-      AND delivery_date < date_trunc('month', ${__today}::date)`;
-
-  const thisYear = await sql`
-    SELECT COALESCE(SUM(total),0)::numeric AS rev, COUNT(*)::int AS c
-    FROM orders
-    WHERE deleted_at IS NULL AND status IN ('delivered','picked_up') AND delivery_date >= date_trunc('year', ${__today}::date)`;
-
-  const unpaid = await sql`
-    SELECT COALESCE(SUM(total),0)::numeric AS rev, COUNT(*)::int AS c
-    FROM orders
-    WHERE deleted_at IS NULL AND payment_status <> 'paid' AND status <> 'cancelled'`;
-
-  const monthly = await sql`
-    SELECT to_char(date_trunc('month', delivery_date), 'YYYY-MM') AS m,
-           SUM(total)::numeric AS rev
-    FROM orders
-    WHERE deleted_at IS NULL AND status IN ('delivered','picked_up')
-      AND delivery_date >= date_trunc('month', ${__today}::date) - INTERVAL '11 months'
-    GROUP BY 1 ORDER BY 1`;
-
-  const monthlyExp = await sql`
-    SELECT to_char(date_trunc('month', expense_date), 'YYYY-MM') AS m,
-           SUM(amount)::numeric AS s
-    FROM expenses
-    WHERE deleted_at IS NULL AND expense_date >= date_trunc('month', ${__today}::date) - INTERVAL '11 months'
-    GROUP BY 1 ORDER BY 1`;
-
-  const expThisMonth = await sql`
-    SELECT COALESCE(SUM(amount),0)::numeric AS s FROM expenses
-    WHERE deleted_at IS NULL AND expense_date >= date_trunc('month', ${__today}::date)`;
-
-  const expLastMonth = await sql`
-    SELECT COALESCE(SUM(amount),0)::numeric AS s FROM expenses
-    WHERE deleted_at IS NULL AND expense_date >= date_trunc('month', ${__today}::date) - INTERVAL '1 month'
-      AND expense_date < date_trunc('month', ${__today}::date)`;
-
-  const expThisYear = await sql`
-    SELECT COALESCE(SUM(amount),0)::numeric AS s FROM expenses
-    WHERE deleted_at IS NULL AND expense_date >= date_trunc('year', ${__today}::date)`;
-
-  const team = await sql`
-    SELECT u.name, COALESCE(SUM(o.total),0)::numeric AS rev, COUNT(o.id)::int AS c
-    FROM users u
-    LEFT JOIN orders o ON o.assigned_user_id = u.id
-      AND o.status <> 'cancelled' AND o.deleted_at IS NULL
-      AND o.delivery_date >= date_trunc('month', ${__today}::date)
-    GROUP BY u.id, u.name
-    ORDER BY rev DESC
-    LIMIT 6`;
-
-  const fulfillment = await sql`
-    SELECT fulfillment_type, COUNT(*)::int AS c
-    FROM orders
-    WHERE deleted_at IS NULL AND status <> 'cancelled' AND delivery_date >= date_trunc('month', ${__today}::date)
-    GROUP BY fulfillment_type`;
-
-  const topCustomers = await sql`
-    SELECT c.id AS customer_id, COALESCE(c.name, o.customer_name) AS customer_name, SUM(o.total)::numeric AS rev
-    FROM orders o LEFT JOIN customers c ON c.id = o.customer_id
-    WHERE o.deleted_at IS NULL AND o.status IN ('delivered','picked_up')
-    GROUP BY c.id, COALESCE(c.name, o.customer_name)
-    ORDER BY rev DESC
-    LIMIT 5`;
-
-  const stock = await sql`
-    SELECT variety, SUM(quantity)::int AS qty, MIN(intake_date) AS oldest
-    FROM inventory_batches
-    WHERE status = 'available' AND quantity > 0
-    GROUP BY variety
-    ORDER BY MIN(intake_date) ASC
-    LIMIT 8`;
-
-  const feed = await sql`
-    SELECT * FROM activity ORDER BY created_at DESC LIMIT 12`;
-
-  // build a full 12-month series (fill gaps with 0)
-  const MONTH_LABELS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
-  const series = [];
-  const now = new Date();
-  for (let i = 11; i >= 0; i--) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-    const hit = monthly.find((r) => r.m === key);
-    const hitE = monthlyExp.find((r) => r.m === key);
-    series.push({
-      label: MONTH_LABELS[d.getMonth()],
-      rev: Number(hit?.rev || 0),
-      exp: Number(hitE?.s || 0),
-    });
-  }
-
-  const profitThisMonth = Number(thisMonth[0].rev) - Number(expThisMonth[0].s);
-  const profitLastMonth = Number(lastMonth[0].rev) - Number(expLastMonth[0].s);
-  const profitYear = Number(thisYear[0].rev) - Number(expThisYear[0].s);
-  const marginPct = Number(thisMonth[0].rev) > 0 ? (profitThisMonth / Number(thisMonth[0].rev)) * 100 : null;
-
-  const fulfillmentData = [
-    { label: "Delivery", value: Number(fulfillment.find((f) => f.fulfillment_type === "delivery")?.c || 0) },
-    { label: "Pickup", value: Number(fulfillment.find((f) => f.fulfillment_type === "pickup")?.c || 0) },
-  ];
-
-  // Sales at a glance (v4) — the same numbers the Sales CRM pages show
-  let sales = null;
-  if (globalThis.__pfSchemaReady4) {
-    const [s] = await sql`SELECT
+  // independent reads, fetched together
+  const [
+    agenda, overdue, dueToday, aging, newInquiries, thisMonth, lastMonth, thisYear, unpaid,
+    monthly, monthlyExp, expThisMonth, expThisYear, team, fulfillment, topCustomers, stock, feed,
+    salesRows, myTasks,
+  ] = await Promise.all([
+    sql`SELECT o.*, u.name AS assigned_name FROM orders o
+        LEFT JOIN users u ON u.id = o.assigned_user_id
+        WHERE o.deleted_at IS NULL AND o.status NOT IN ('delivered','picked_up','cancelled')
+          AND o.delivery_date <= ${weekEnd}::date
+        ORDER BY o.delivery_date ASC, o.delivery_time ASC LIMIT 14`,
+    sql`SELECT COUNT(*)::int AS c FROM orders
+        WHERE deleted_at IS NULL AND delivery_date < ${__today}::date AND status NOT IN ('delivered','picked_up','cancelled')`,
+    sql`SELECT COUNT(*)::int AS c, COALESCE(SUM(total),0)::numeric AS v FROM orders
+        WHERE deleted_at IS NULL AND delivery_date = ${__today}::date AND status NOT IN ('delivered','picked_up','cancelled')`,
+    sql`SELECT COUNT(*)::int AS c FROM inventory_batches
+        WHERE status = 'available' AND intake_date <= ${__today}::date - 7`,
+    sql`SELECT COUNT(*)::int AS c FROM orders WHERE deleted_at IS NULL AND source = 'webform' AND status = 'pending'`,
+    sql`SELECT COALESCE(SUM(total),0)::numeric AS rev, COUNT(*)::int AS c FROM orders
+        WHERE deleted_at IS NULL AND status IN ('delivered','picked_up') AND delivery_date >= date_trunc('month', ${__today}::date)`,
+    sql`SELECT COALESCE(SUM(total),0)::numeric AS rev, COUNT(*)::int AS c FROM orders
+        WHERE deleted_at IS NULL AND status IN ('delivered','picked_up')
+          AND delivery_date >= date_trunc('month', ${__today}::date) - INTERVAL '1 month'
+          AND delivery_date < date_trunc('month', ${__today}::date)`,
+    sql`SELECT COALESCE(SUM(total),0)::numeric AS rev, COUNT(*)::int AS c FROM orders
+        WHERE deleted_at IS NULL AND status IN ('delivered','picked_up') AND delivery_date >= date_trunc('year', ${__today}::date)`,
+    sql`SELECT COALESCE(SUM(total),0)::numeric AS rev, COUNT(*)::int AS c FROM orders
+        WHERE deleted_at IS NULL AND payment_status <> 'paid' AND status <> 'cancelled'`,
+    sql`SELECT to_char(date_trunc('month', delivery_date), 'YYYY-MM') AS m, SUM(total)::numeric AS rev FROM orders
+        WHERE deleted_at IS NULL AND status IN ('delivered','picked_up')
+          AND delivery_date >= date_trunc('month', ${__today}::date) - INTERVAL '11 months'
+        GROUP BY 1 ORDER BY 1`,
+    sql`SELECT to_char(date_trunc('month', expense_date), 'YYYY-MM') AS m, SUM(amount)::numeric AS s FROM expenses
+        WHERE deleted_at IS NULL AND expense_date >= date_trunc('month', ${__today}::date) - INTERVAL '11 months'
+        GROUP BY 1 ORDER BY 1`,
+    sql`SELECT COALESCE(SUM(amount),0)::numeric AS s FROM expenses
+        WHERE deleted_at IS NULL AND expense_date >= date_trunc('month', ${__today}::date)`,
+    sql`SELECT COALESCE(SUM(amount),0)::numeric AS s FROM expenses
+        WHERE deleted_at IS NULL AND expense_date >= date_trunc('year', ${__today}::date)`,
+    sql`SELECT u.name, COALESCE(SUM(o.total),0)::numeric AS rev, COUNT(o.id)::int AS c
+        FROM users u
+        LEFT JOIN orders o ON o.assigned_user_id = u.id AND o.status <> 'cancelled' AND o.deleted_at IS NULL
+          AND o.delivery_date >= date_trunc('month', ${__today}::date)
+        GROUP BY u.id, u.name ORDER BY rev DESC LIMIT 6`,
+    sql`SELECT fulfillment_type, COUNT(*)::int AS c FROM orders
+        WHERE deleted_at IS NULL AND status <> 'cancelled' AND delivery_date >= date_trunc('month', ${__today}::date)
+        GROUP BY fulfillment_type`,
+    sql`SELECT c.id AS customer_id, COALESCE(c.name, o.customer_name) AS customer_name, SUM(o.total)::numeric AS rev
+        FROM orders o LEFT JOIN customers c ON c.id = o.customer_id
+        WHERE o.deleted_at IS NULL AND o.status IN ('delivered','picked_up')
+        GROUP BY c.id, COALESCE(c.name, o.customer_name) ORDER BY rev DESC LIMIT 5`,
+    sql`SELECT variety, SUM(quantity)::int AS qty, MIN(intake_date) AS oldest FROM inventory_batches
+        WHERE status = 'available' AND quantity > 0 GROUP BY variety ORDER BY MIN(intake_date) ASC LIMIT 6`,
+    sql`SELECT * FROM activity ORDER BY created_at DESC LIMIT 7`,
+    crmReady ? sql`SELECT
         (SELECT COUNT(*)::int FROM tasks WHERE deleted_at IS NULL AND status = 'open' AND due_date <= ${__today}::date
            AND (assignee_id = ${user.id} OR assignee_id IS NULL)) AS my_tasks,
         (SELECT COUNT(*)::int FROM opportunities WHERE deleted_at IS NULL AND status = 'open') AS open_deals,
         (SELECT COALESCE(SUM(value),0) FROM opportunities WHERE deleted_at IS NULL AND status = 'open')::numeric AS open_value,
         (SELECT COALESCE(SUM(value),0) FROM opportunities WHERE deleted_at IS NULL AND status = 'won'
            AND won_at >= date_trunc('month', ${__today}::date))::numeric AS won_month,
-        (SELECT COUNT(*)::int FROM opportunities WHERE deleted_at IS NULL AND status = 'open' AND stage IN ('new_inquiry','new_prospect')) AS new_leads`;
-    sales = s;
+        (SELECT COUNT(*)::int FROM opportunities WHERE deleted_at IS NULL AND status = 'open' AND stage IN ('new_inquiry','new_prospect')) AS new_leads` : [],
+    crmReady ? sql`SELECT t.id, t.title, t.due_date, t.due_time, t.priority, t.opportunity_id, t.account_id, t.contact_id,
+          COALESCE(op.title, a.name, ct.name) AS about
+        FROM tasks t
+        LEFT JOIN opportunities op ON op.id = t.opportunity_id
+        LEFT JOIN accounts a ON a.id = t.account_id
+        LEFT JOIN contacts ct ON ct.id = t.contact_id
+        WHERE t.deleted_at IS NULL AND t.status = 'open' AND t.due_date <= ${__today}::date
+          AND (t.assignee_id = ${user.id} OR t.assignee_id IS NULL)
+          AND (t.opportunity_id IS NULL OR op.deleted_at IS NULL)
+        ORDER BY t.due_date ASC, CASE t.priority WHEN 'hot' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END
+        LIMIT 5` : [],
+  ]);
+  const sales = salesRows[0] || null;
+
+  // a full 12-month series (gaps filled with 0)
+  const MONTH_LABELS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const series = [];
+  const [ty, tm] = __today.split("-").map(Number);
+  for (let i = 11; i >= 0; i--) {
+    const d = new Date(Date.UTC(ty, tm - 1 - i, 1));
+    const key = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+    series.push({
+      label: MONTH_LABELS[d.getUTCMonth()],
+      rev: Number(monthly.find((r) => r.m === key)?.rev || 0),
+      exp: Number(monthlyExp.find((r) => r.m === key)?.s || 0),
+    });
   }
 
+  const revMonth = Number(thisMonth[0].rev);
+  const profitThisMonth = revMonth - Number(expThisMonth[0].s);
+  const profitYear = Number(thisYear[0].rev) - Number(expThisYear[0].s);
+  const marginPct = revMonth > 0 ? (profitThisMonth / revMonth) * 100 : null;
+  const avgOrder = thisMonth[0].c > 0 ? revMonth / thisMonth[0].c : 0;
+  const fulfillmentData = [
+    { label: "Delivery", value: Number(fulfillment.find((f) => f.fulfillment_type === "delivery")?.c || 0) },
+    { label: "Pickup", value: Number(fulfillment.find((f) => f.fulfillment_type === "pickup")?.c || 0) },
+  ];
   const today = __today;
-  const hasAlerts = overdue[0].c > 0 || dueToday[0].c > 0 || aging[0].c > 0;
-  const avgOrder = thisMonth[0].c > 0 ? Number(thisMonth[0].rev) / thisMonth[0].c : 0;
+  const monthName = new Date(today + "T12:00:00").toLocaleDateString("en-CA", { month: "long" });
+
+  // one plain sentence about the day
+  const nToday = dueToday[0].c;
+  const nTasks = sales?.my_tasks || 0;
+  const parts = [];
+  parts.push(nToday > 0 ? `${count(nToday, "order goes", "orders go")} out today` : "Nothing goes out today");
+  if (overdue[0].c > 0) parts.push(`${count(overdue[0].c, "order is", "orders are")} past due`);
+  if (nTasks > 0) parts.push(`${count(nTasks, "follow-up is", "follow-ups are")} waiting on you`);
+  let summary = parts.length > 1 ? parts.slice(0, -1).join(", ") + " and " + parts[parts.length - 1] : parts[0];
+  summary = cap(summary) + ".";
+  const doneMonth = thisMonth[0].c;
+  const moneyLine = doneMonth === 0
+    ? `No orders finished in ${monthName} yet.`
+    : revMonth > 0
+      ? `${monthName} has brought in ${money0(revMonth)} from ${count(doneMonth, "finished order", "finished orders")} so far.`
+      : `${cap(count(doneMonth, "order has", "orders have"))} been finished in ${monthName}, with no prices on them yet.`;
+
+  // the thread: orders for the coming week + follow-ups due now, grouped by day
+  const days = [];
+  const push = (key, item) => {
+    let g = days.find((x) => x.key === key);
+    if (!g) { g = { key, items: [] }; days.push(g); }
+    g.items.push(item);
+  };
+  for (const o of agenda) {
+    const d = iso(o.delivery_date);
+    push(d < today ? "late" : d, { kind: "order", o, d });
+  }
+  for (const t of myTasks) push(iso(t.due_date) < today ? "late" : today, { kind: "task", t });
+  days.sort((a, b) => (a.key === "late" ? -1 : b.key === "late" ? 1 : a.key.localeCompare(b.key)));
+  const taskHref = (t) => t.opportunity_id ? `/crm/opportunities/${t.opportunity_id}` : t.contact_id ? `/crm/contacts/${t.contact_id}` : t.account_id ? `/crm/accounts/${t.account_id}` : "/crm/tasks";
 
   return (
     <>
       <Nav user={user} />
       <div className="page">
-        <div className="page-title">Good {new Date().getHours() < 12 ? "morning" : new Date().getHours() < 17 ? "afternoon" : "evening"}, {user.name.split(" ")[0]}</div>
-        <div className="page-sub">Here&apos;s how the studio is doing. Click any number to dig in.</div>
+        <header className="today-head">
+          <h1 className="today-greeting">Good {greeting()}, {user.name.split(" ")[0]}</h1>
+          <p className="today-summary">
+            {longDate(today)}. {summary} {moneyLine}
+          </p>
+        </header>
 
-        {newInquiries[0].c > 0 && (
-          <div className="alert alert-info">
-            <div className="alert-title">New order inquiries</div>
-            <p>
-              {newInquiries[0].c} new request{newInquiries[0].c === 1 ? "" : "s"} came in through your order form.{" "}
-              <Link href="/orders?filter=webform" style={{ textDecoration: "underline", fontWeight: 600 }}>Review them →</Link>
-            </p>
-          </div>
-        )}
-
-        {hasAlerts && (
-          <div className="alert">
-            <div className="alert-title">Needs attention</div>
-            {overdue[0].c > 0 && (
-              <p><Link href="/orders?filter=overdue" style={{ textDecoration: "underline" }}>{overdue[0].c} order{overdue[0].c === 1 ? " is" : "s are"} past due →</Link></p>
-            )}
-            {dueToday[0].c > 0 && (
-              <p><Link href="/orders?filter=today" style={{ textDecoration: "underline" }}>{dueToday[0].c} due today →</Link></p>
+        {(newInquiries[0].c > 0 || aging[0].c > 0) && (
+          <div className="notices">
+            {newInquiries[0].c > 0 && (
+              <Link href="/orders?filter=webform" className="notice">
+                <span className="notice-dot" />
+                <span><strong>{cap(count(newInquiries[0].c, "new request", "new requests"))}</strong> from your order form</span>
+                <span className="notice-go">Review requests</span>
+              </Link>
             )}
             {aging[0].c > 0 && (
-              <p><Link href="/inventory" style={{ textDecoration: "underline" }}>{aging[0].c} stem batch{aging[0].c === 1 ? "" : "es"} at 7+ days old. Use or discount now →</Link></p>
+              <Link href="/inventory" className="notice warn">
+                <span className="notice-dot" />
+                <span><strong>{cap(count(aging[0].c, "stem batch is", "stem batches are"))}</strong> a week old or more — use or discount them</span>
+                <span className="notice-go">Open inventory</span>
+              </Link>
             )}
           </div>
         )}
+
+        <div className="today-grid">
+          <section aria-label="This week">
+            <div className="today-col-title">
+              This week
+              <span className="spacer" />
+              <Link href="/orders?layout=calendar">Calendar</Link>
+            </div>
+            {days.length === 0 ? (
+              <div className="thread"><div className="thread-empty">Nothing due this week. A good time to follow up with leads.</div></div>
+            ) : (
+              <div className="thread">
+                {days.map((g, gi) => (
+                  <Fragment key={g.key}>
+                    <div className="thread-day" style={g.key === "late" ? { color: "var(--rust)" } : undefined}>
+                      {g.key === "late" ? "Past due" : dayName(g.key, today)}
+                      {g.key !== "late" && g.key !== today && <small>{shortDay(g.key)}</small>}
+                    </div>
+                    {g.items.map((it, i) => it.kind === "order" ? (
+                      <Link key={"o" + it.o.id} href={`/orders/${it.o.id}`}
+                        className={"thread-item" + (g.key === "late" ? " is-late" : it.o.fulfillment_type === "pickup" ? " is-pickup" : "")}>
+                        <span className="thread-bead" style={{ animationDelay: `${0.15 + (gi * 3 + i) * 0.05}s` }} />
+                        <div className="thread-main">
+                          <div className="thread-title">
+                            {it.o.delivery_time && <span className="when">{it.o.delivery_time}</span>}
+                            {it.o.customer_name}
+                          </div>
+                          <div className="thread-sub">
+                            {it.o.fulfillment_type === "pickup" ? "Pickup" : "Delivery"} — {it.o.items_desc || `order #${it.o.id}`}
+                            {g.key === "late" ? `, was due ${shortDay(it.d)}` : ""}
+                          </div>
+                        </div>
+                        <div className="thread-side">
+                          {Number(it.o.total) > 0 && <span className="thread-amt">{money(it.o.total)}</span>}
+                          <StatusPill status={it.o.status} />
+                        </div>
+                      </Link>
+                    ) : (
+                      <Link key={"t" + it.t.id} href={taskHref(it.t)} className="thread-item is-task">
+                        <span className="thread-bead" style={{ animationDelay: `${0.15 + (gi * 3 + i) * 0.05}s` }} />
+                        <div className="thread-main">
+                          <div className="thread-title">{it.t.title}</div>
+                          <div className="thread-sub">Follow-up{it.t.about ? ` with ${it.t.about}` : ""}{iso(it.t.due_date) < today ? `, due ${shortDay(iso(it.t.due_date))}` : ""}</div>
+                        </div>
+                        <div className="thread-side">
+                          {(it.t.priority === "hot" || it.t.priority === "high") && <span className="pill pill-rust">{it.t.priority === "hot" ? "Hot" : "High"}</span>}
+                        </div>
+                      </Link>
+                    ))}
+                  </Fragment>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <aside aria-label="This month">
+            <div className="today-col-title">
+              {monthName}
+              <span className="spacer" />
+              <Link href="/reports">Reports</Link>
+            </div>
+            <div className="ledger">
+              <Link href="/reports" className="ledger-row">
+                <div>
+                  <div className="ledger-label">Revenue</div>
+                  <div className="ledger-note">{thisMonth[0].c} finished order{thisMonth[0].c === 1 ? "" : "s"}{avgOrder > 0 ? `, ${money0(avgOrder)} average` : ""}</div>
+                </div>
+                <div className="ledger-value"><CountUp value={revMonth} money />{deltaBadge(revMonth, lastMonth[0].rev) && <small>{deltaBadge(revMonth, lastMonth[0].rev)}</small>}</div>
+              </Link>
+              <Link href="/expenses" className="ledger-row">
+                <div>
+                  <div className="ledger-label">Expenses</div>
+                  <div className="ledger-note">flowers, supplies and services</div>
+                </div>
+                <div className="ledger-value"><CountUp value={expThisMonth[0].s} money /></div>
+              </Link>
+              <Link href="/reports" className="ledger-row">
+                <div>
+                  <div className="ledger-label">Profit</div>
+                  <div className="ledger-note">{marginPct != null ? `${marginPct.toFixed(0)}% margin` : "no revenue yet"} · {money0(profitYear)} this year</div>
+                </div>
+                <div className="ledger-value" style={{ color: profitThisMonth >= 0 ? "var(--ok)" : "var(--rust)" }}><CountUp value={profitThisMonth} money /></div>
+              </Link>
+              <Link href="/orders?filter=unpaid" className="ledger-row">
+                <div>
+                  <div className="ledger-label">Waiting to be paid</div>
+                  <div className="ledger-note">{unpaid[0].c} order{unpaid[0].c === 1 ? "" : "s"} not fully paid</div>
+                </div>
+                <div className="ledger-value"><CountUp value={unpaid[0].rev} money /></div>
+              </Link>
+            </div>
+            <div style={{ marginTop: 22 }}>
+              <RevExpChart data={series} height={96} />
+              <div className="muted" style={{ marginTop: 8, display: "flex", gap: 16 }}>
+                <span><span className="legend-dot" style={{ background: "var(--accent)" }} />Revenue</span>
+                <span><span className="legend-dot" style={{ background: "#d7c2a6" }} />Expenses</span>
+                <span style={{ marginLeft: "auto" }}>last 12 months</span>
+              </div>
+            </div>
+          </aside>
+        </div>
 
         {sales && (
-          <div className="card" style={{ padding: 0, marginBottom: 16 }}>
-            <div className="ladder">
-              <Link href="/crm/tasks"><div className="l-label">My follow-ups due</div><div className="l-value" style={sales.my_tasks ? { color: "var(--rust)" } : undefined}>{sales.my_tasks}</div><div className="l-note">today &amp; overdue</div></Link>
-              <Link href="/crm/b2c"><div className="l-label">New leads waiting</div><div className="l-value">{sales.new_leads}</div><div className="l-note">not contacted yet</div></Link>
-              <Link href="/crm"><div className="l-label">Open pipeline</div><div className="l-value">{money(sales.open_value)}</div><div className="l-note">{sales.open_deals} deals</div></Link>
-              <Link href="/crm"><div className="l-label">Won this month</div><div className="l-value">{money(sales.won_month)}</div><div className="l-note">closed-won deal value</div></Link>
+          <section className="card" style={{ marginBottom: 20 }}>
+            <div className="card-title">
+              Sales
+              <small>pipeline and follow-ups</small>
+              <span className="spacer" />
+              <Link href="/crm" className="link-green" style={{ fontSize: 13 }}>Sales overview</Link>
             </div>
-          </div>
+            <div className="ladder">
+              <Link href="/crm/tasks"><div className="l-label">Follow-ups due</div><div className="l-value" style={sales.my_tasks ? { color: "var(--rust)" } : undefined}>{sales.my_tasks}</div><div className="l-note">today and overdue</div></Link>
+              <Link href="/crm/b2c"><div className="l-label">New leads</div><div className="l-value">{sales.new_leads}</div><div className="l-note">not contacted yet</div></Link>
+              <Link href="/crm"><div className="l-label">Open pipeline</div><div className="l-value">{money0(sales.open_value)}</div><div className="l-note">{sales.open_deals} open deal{sales.open_deals === 1 ? "" : "s"}</div></Link>
+              <Link href="/crm"><div className="l-label">Won in {monthName}</div><div className="l-value">{money0(sales.won_month)}</div><div className="l-note">closed-won value</div></Link>
+            </div>
+          </section>
         )}
 
-        <div className="grid grid-4 stagger" style={{ marginBottom: 16 }}>
-          <Link href="/reports" className="stat-link">
-            <Tilt className="card stat">
-              <div className="stat-value"><CountUp value={thisMonth[0].rev} money /></div>
-              <div className="stat-label">
-                Revenue this month ({thisMonth[0].c} orders)
-                {deltaBadge(thisMonth[0].rev, lastMonth[0].rev)}
-              </div>
-              <div className="stat-hint">Open reports →</div>
-            </Tilt>
-          </Link>
-          <Link href="/reports?range=last_month" className="stat-link">
-            <Tilt className="card stat">
-              <div className="stat-value"><CountUp value={lastMonth[0].rev} money /></div>
-              <div className="stat-label">Last month ({lastMonth[0].c} orders)</div>
-              <div className="stat-hint">Open reports →</div>
-            </Tilt>
-          </Link>
-          <Link href="/reports?range=this_year" className="stat-link">
-            <Tilt className="card stat">
-              <div className="stat-value"><CountUp value={thisYear[0].rev} money /></div>
-              <div className="stat-label">This year ({thisYear[0].c} orders)</div>
-              <div className="stat-hint">Open reports →</div>
-            </Tilt>
-          </Link>
-          <Link href="/orders?filter=unpaid" className="stat-link">
-            <Tilt className="card stat">
-              <div className="stat-value"><CountUp value={unpaid[0].rev} money /></div>
-              <div className="stat-label">Outstanding, unpaid ({unpaid[0].c} orders)</div>
-              <div className="stat-hint">See who owes →</div>
-            </Tilt>
-          </Link>
-        </div>
-
-        <div className="grid grid-3 stagger" style={{ marginBottom: 16 }}>
-          <Tilt className="card stat">
-            <div className="stat-value" style={{ color: profitThisMonth >= 0 ? "var(--green-bright)" : "var(--rust)" }}>
-              <CountUp value={profitThisMonth} money />
-            </div>
-            <div className="stat-label">
-              Profit this month{marginPct != null ? ` · ${marginPct.toFixed(0)}% margin` : ""}
-              {deltaBadge(profitThisMonth, profitLastMonth)}
-            </div>
-          </Tilt>
-          <Link href="/expenses" className="stat-link">
-            <Tilt className="card stat">
-              <div className="stat-value"><CountUp value={expThisMonth[0].s} money /></div>
-              <div className="stat-label">Expenses this month</div>
-              <div className="stat-hint">Open expenses →</div>
-            </Tilt>
-          </Link>
-          <Tilt className="card stat">
-            <div className="stat-value" style={{ color: profitYear >= 0 ? "var(--green-bright)" : "var(--rust)" }}>
-              <CountUp value={profitYear} money />
-            </div>
-            <div className="stat-label">Profit this year</div>
-          </Tilt>
-        </div>
-
-        <div className="card" style={{ marginBottom: 16 }}>
-          <div className="card-title">
-            Revenue vs expenses, last 12 months
-            <span className="spacer" />
-            <span className="legend-item" style={{ fontSize: 12 }}>
-              <span className="dot" style={{ background: "#2e4638", marginRight: 4 }} />revenue
-              <span className="dot" style={{ background: "#c09aa6", margin: "0 4px 0 10px" }} />expenses
-            </span>
-          </div>
-          <RevExpChart data={series} />
-          <div className="muted" style={{ marginTop: 4 }}>avg order this month: {money(avgOrder)}</div>
-        </div>
-
-        <div className="grid grid-2 stagger" style={{ marginBottom: 16 }}>
-          <div className="card">
-            <div className="card-title">
-              Upcoming orders
-              <span className="spacer" />
-              <Link href="/orders?layout=calendar" className="link-green" style={{ fontSize: 12.5 }}>Calendar →</Link>
-            </div>
-            {upcoming.length === 0 ? (
-              <div className="empty">Nothing scheduled. Add orders from the Orders tab.</div>
+        <div className="grid grid-3" style={{ alignItems: "start" }}>
+          <section className="card">
+            <div className="card-title">Team sales<small>{monthName}</small></div>
+            {team.every((t) => Number(t.rev) === 0) ? (
+              <div className="empty">No assigned sales yet this month.</div>
             ) : (
-              upcoming.map((o) => {
-                const d = String(o.delivery_date).slice(0, 10);
-                return (
-                  <Link href={`/orders/${o.id}`} className="row row-link" key={o.id} style={{ display: "flex" }}>
+              <Leaderboard rows={team.map((t) => ({ label: t.name, value: Number(t.rev) }))} />
+            )}
+            {!fulfillmentData.every((f) => f.value === 0) && (
+              <div style={{ marginTop: 22, paddingTop: 18, borderTop: "1px solid var(--border)" }}>
+                <Donut data={fulfillmentData} />
+              </div>
+            )}
+          </section>
+
+          <section className="card">
+            <div className="card-title">Stems on hand<small>oldest first</small></div>
+            {stock.length === 0 ? (
+              <div className="empty">No stock logged. Record an intake from Inventory.</div>
+            ) : (
+              stock.map((s) => (
+                <div className="row" key={s.variety}>
+                  <div className="row-main">
+                    <div className="row-title">{s.variety}</div>
+                    <div className="row-sub">{s.qty} stems</div>
+                  </div>
+                  <div className="row-side"><FreshMeter intakeDate={s.oldest} /></div>
+                </div>
+              ))
+            )}
+            {topCustomers.length > 0 && (
+              <>
+                <div className="card-title" style={{ marginTop: 22, fontSize: 17 }}>Best customers</div>
+                {topCustomers.map((t, i) => (
+                  <div className="row" key={i}>
                     <div className="row-main">
-                      <div className="row-title">#{o.id} · {o.customer_name}</div>
-                      <div className="row-sub">
-                        {fmtDate(o.delivery_date)}
-                        {o.delivery_time ? ` at ${o.delivery_time}` : ""}
-                        {" · "}{o.fulfillment_type === "pickup" ? "pickup" : "delivery"}
-                        {Number(o.total) > 0 ? ` · ${money(o.total)}` : ""}
-                        {o.assigned_name ? ` · ${o.assigned_name}` : ""}
+                      <div className="row-title">
+                        {t.customer_id ? <Link href={`/customers/${t.customer_id}`}>{t.customer_name}</Link> : t.customer_name}
                       </div>
                     </div>
-                    <div className="row-side">
-                      {d < today && <span className="pill pill-rust pill-pulse">Overdue</span>}
-                      {d === today && <span className="pill pill-amber">Today</span>}
-                      <StatusPill status={o.status} />
-                    </div>
-                  </Link>
-                );
-              })
+                    <div className="row-side fig" style={{ fontSize: 16 }}>{money(t.rev)}</div>
+                  </div>
+                ))}
+              </>
             )}
-          </div>
+          </section>
 
-          <div className="card">
+          <section className="card">
             <div className="card-title">Recent activity</div>
             {feed.length === 0 ? (
-              <div className="empty">Actions across the app will show up here — who did what, when.</div>
+              <div className="empty">Changes made by anyone on the team show up here.</div>
             ) : (
               <div className="timeline">
                 {feed.map((a) => {
@@ -376,68 +430,7 @@ export default async function Dashboard() {
                 })}
               </div>
             )}
-          </div>
-        </div>
-
-        <div className="grid grid-2 stagger">
-          <div className="stack" style={{ gap: 14 }}>
-            <div className="card">
-              <div className="card-title">Team sales this month</div>
-              {team.every((t) => Number(t.rev) === 0) ? (
-                <div className="empty">No assigned sales yet this month. Assign orders to team members from the Orders page.</div>
-              ) : (
-                <Leaderboard rows={team.map((t) => ({ label: t.name, value: Number(t.rev) }))} />
-              )}
-            </div>
-            <div className="card">
-              <div className="card-title">Delivery vs pickup, this month</div>
-              {fulfillmentData.every((f) => f.value === 0) ? (
-                <div className="empty">No orders yet this month.</div>
-              ) : (
-                <Donut data={fulfillmentData} />
-              )}
-            </div>
-          </div>
-
-          <div className="stack" style={{ gap: 14 }}>
-            <div className="card">
-              <div className="card-title">Top customers, all time</div>
-              {topCustomers.length === 0 ? (
-                <div className="empty">No delivered orders yet.</div>
-              ) : (
-                topCustomers.map((t, i) => (
-                  <div className="row" key={i}>
-                    <div className="row-main">
-                      <div className="row-title">
-                        {t.customer_id
-                          ? <Link href={`/customers/${t.customer_id}`} className="link-green">{t.customer_name}</Link>
-                          : t.customer_name}
-                      </div>
-                    </div>
-                    <div className="row-side"><strong>{money(t.rev)}</strong></div>
-                  </div>
-                ))
-              )}
-            </div>
-            <div className="card">
-              <div className="card-title">Stock on hand, oldest first</div>
-              {stock.length === 0 ? (
-                <div className="empty">No stock logged. Add intake from the Inventory tab.</div>
-              ) : (
-                stock.map((s) => (
-                  <div className="row" key={s.variety}>
-                    <div className="row-main">
-                      <div className="row-title">{s.variety}</div>
-                      <div className="row-sub">{s.qty} stems on hand</div>
-                    </div>
-                    <div className="row-side">
-                      <FreshMeter intakeDate={s.oldest} />
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
+          </section>
         </div>
       </div>
     </>

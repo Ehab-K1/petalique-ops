@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { BloomMark, localDateISO } from "@/components/ui";
+import { BloomMark, Garland, localDateISO } from "@/components/ui";
 import { Segmented } from "@/components/client";
 
 const OCCASIONS = ["Birthday", "Anniversary", "Wedding", "Sympathy", "New baby", "Get well", "Just because", "Corporate event", "Other"];
@@ -75,8 +75,10 @@ export default function PublicOrderForm({ products, addons, business }) {
     <div style={{ minHeight: "100vh" }}>
       <div className="public-wrap">
         <div className="public-hero">
-          <div className="mark"><BloomMark size={52} /></div>
-          <h1>{business.name}</h1>
+          <div className="wm-name">{String(business.name || "").split(" ")[0]}</div>
+          {String(business.name || "").split(" ").length > 1 && <div className="wm-sub">{String(business.name).split(" ").slice(1).join(" ")}</div>}
+          <Garland className="public-garland" width={560} sag={24} beads={27} bud="#ecc9c6" thread="#d8c7b2" accents={["#c9922f", "#7a1e2a"]} />
+          <h1>Order flowers</h1>
           <p>Tell us what you&apos;re dreaming of — we&apos;ll confirm availability and pricing within the day.</p>
         </div>
 

@@ -39,7 +39,7 @@ export default async function AccountPage({ params }) {
   return (
     <>
       <Nav user={user} />
-      <div className="page" style={{ maxWidth: 1240 }}>
+      <div className="page">
         <Profile kind="account" record={plain(account)} contacts={plain(contacts)} opps={plain(opps)} tasks={plain(tasks)}
           activities={plain(activities)} audit={plain(audit)}
           orders={plain(money.orders)} invoices={plain(money.invoices.map((i) => ({ ...i, total: invoiceTotals(i).total })))} payments={plain(money.payments)}

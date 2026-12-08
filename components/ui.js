@@ -53,17 +53,6 @@ export function daysSince(d) {
   return Math.max(0, Math.floor(ms / 86400000));
 }
 
-const STATUS_STYLE = {
-  delivered: "pill-green",
-  cancelled: "pill-rust",
-  out_for_delivery: "pill-wine",
-  ready_for_pickup: "pill-wine",
-  picked_up: "pill-green",
-  prepping: "pill-amber",
-  confirmed: "pill-amber",
-  pending: "pill-gray",
-};
-
 const STATUS_LABEL = {
   pending: "Pending",
   confirmed: "Confirmed",
@@ -75,29 +64,35 @@ const STATUS_LABEL = {
   cancelled: "Cancelled",
 };
 
+/* Order status as a bead and a word (see .status in globals.css). */
 export function StatusPill({ status }) {
   return (
-    <span className={"pill " + (STATUS_STYLE[status] || "pill-gray")}>
+    <span className={"status st-" + status}>
+      <i aria-hidden="true" />
       {STATUS_LABEL[status] || status}
     </span>
   );
 }
 
+export function statusLabel(status) {
+  return STATUS_LABEL[status] || status;
+}
+
 export function FreshMeter({ intakeDate }) {
   const days = daysSince(intakeDate);
-  let color = "#2e4638";
+  let color = "#2f4a3a";
   let label = "Fresh";
   let dots = 5;
-  if (days > 7) { color = "#a04a2e"; label = "Aging fast"; dots = 1; }
-  else if (days > 5) { color = "#96702a"; label = "Use soon"; dots = 2; }
-  else if (days > 3) { color = "#96702a"; label = "Good"; dots = 3; }
+  if (days > 7) { color = "#a3402a"; label = "Aging fast"; dots = 1; }
+  else if (days > 5) { color = "#8a5f1c"; label = "Use soon"; dots = 2; }
+  else if (days > 3) { color = "#8a5f1c"; label = "Good"; dots = 3; }
   return (
     <span className="fresh-meter" title={`${days} days since intake`}>
       {[0, 1, 2, 3, 4].map((i) => (
         <span
           key={i}
           className="fresh-dot"
-          style={{ background: i < dots ? color : "#e3e1d6" }}
+          style={{ background: i < dots ? color : "#e5dccf" }}
         />
       ))}
       <span style={{ fontSize: 12, fontWeight: 550, color, marginLeft: 4 }}>
@@ -107,10 +102,10 @@ export function FreshMeter({ intakeDate }) {
   );
 }
 
-/* Petalique flower mark — used in nav, login, invoices, public form */
+/* Petalique flower mark — used on login, invoices and the public order form */
 export function BloomMark({ size = 26, light = false }) {
-  const petal = light ? "#ffffff" : "#2e4638";
-  const heart = light ? "#d9c39a" : "#b08d57";
+  const petal = light ? "#ffffff" : "#7c222a";
+  const heart = light ? "#e9c98f" : "#af7d2f";
   return (
     <svg viewBox="0 0 48 48" width={size} height={size} className="brand-mark" aria-hidden="true">
       {[0, 72, 144, 216, 288].map((r) => (
@@ -126,93 +121,67 @@ export function BloomMark({ size = 26, light = false }) {
   );
 }
 
-/* ---- dependency-free SVG charts (server-rendered) ---- */
+/* ---- dependency-free charts (server-rendered HTML, so labels stay crisp at any width) ---- */
+
+const compact = (prefix, v) => {
+  const n = Math.round(Number(v) || 0);
+  return prefix + (Math.abs(n) >= 1000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, "")}k` : n.toLocaleString("en-CA"));
+};
 
 export function BarChart({ data, height = 150, prefix = "$" }) {
-  // data: [{ label, value }]
-  const max = Math.max(1, ...data.map((d) => d.value));
-  const n = data.length || 1;
-  const W = 600;
-  const gap = 8;
-  const bw = (W - gap * (n - 1)) / n;
+  // data: [{ label, value }] — the last bar (usually "this period") is highlighted.
+  const max = Math.max(1, ...data.map((d) => Number(d.value) || 0));
+  const n = data.length;
+  const showAll = n <= 8;
   return (
-    <svg viewBox={`0 0 ${W} ${height + 34}`} className="chart-bars" role="img">
-      <defs>
-        <linearGradient id="pf-bar" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#3c5a48" />
-          <stop offset="100%" stopColor="#2e4638" />
-        </linearGradient>
-      </defs>
-      {data.map((d, i) => {
-        const h = Math.max(2, (d.value / max) * height);
-        const x = i * (bw + gap);
-        return (
-          <g key={i}>
-            <title>{`${d.label}: ${prefix}${Number(d.value).toLocaleString("en-CA", { maximumFractionDigits: 0 })}`}</title>
-            <rect
-              className="bar"
-              x={x} y={height - h} width={bw} height={h}
-              rx={Math.min(6, bw / 3)}
-              fill={i === n - 1 ? "url(#pf-bar)" : "#d8ddd0"}
-              style={{ animationDelay: `${i * 0.05}s` }}
-            />
-            <text
-              x={x + bw / 2} y={height + 16}
-              textAnchor="middle" fontSize="11" fill="#6d7263"
-            >
-              {d.label}
-            </text>
-            {d.value > 0 && h > 24 && (
-              <text
-                x={x + bw / 2} y={height - h + 15}
-                textAnchor="middle" fontSize="10.5" fontWeight="600"
-                fill={i === n - 1 ? "#fff" : "#6d7263"}
-              >
-                {prefix}{Math.round(d.value) >= 1000 ? `${(d.value / 1000).toFixed(1)}k` : Math.round(d.value)}
-              </text>
-            )}
-          </g>
-        );
-      })}
-    </svg>
+    <div className="chart" role="img">
+      <div className="chart-plot" style={{ height }}>
+        {data.map((d, i) => {
+          const v = Number(d.value) || 0;
+          const last = i === n - 1;
+          return (
+            <div className="chart-col" key={i} title={`${d.label}: ${prefix}${Math.round(v).toLocaleString("en-CA")}`}>
+              {v > 0 && (showAll || last) && <span className="chart-val">{compact(prefix, v)}</span>}
+              <span className={"chart-bar" + (last ? " is-now" : "")}
+                style={{ height: `${Math.max(1.5, (v / max) * 100)}%`, animationDelay: `${i * 0.04}s` }} />
+            </div>
+          );
+        })}
+      </div>
+      <div className="chart-labels">
+        {data.map((d, i) => <span key={i}>{d.label}</span>)}
+      </div>
+    </div>
   );
 }
 
 export function RevExpChart({ data, height = 150 }) {
-  // data: [{ label, rev, exp }] — paired bars, green = revenue, wine = expenses
-  const max = Math.max(1, ...data.flatMap((d) => [d.rev, d.exp]));
-  const n = data.length || 1;
-  const W = 600;
-  const groupGap = 10;
-  const gw = (W - groupGap * (n - 1)) / n;
-  const bw = Math.max(4, (gw - 3) / 2);
+  // data: [{ label, rev, exp }] — paired bars: ribbon red = revenue, sand = expenses
+  const max = Math.max(1, ...data.flatMap((d) => [Number(d.rev) || 0, Number(d.exp) || 0]));
   return (
-    <svg viewBox={`0 0 ${W} ${height + 34}`} className="chart-bars" role="img">
-      {data.map((d, i) => {
-        const x = i * (gw + groupGap);
-        const hr = Math.max(2, (d.rev / max) * height);
-        const he = Math.max(2, (d.exp / max) * height);
-        const profit = d.rev - d.exp;
-        return (
-          <g key={i}>
-            <title>{`${d.label} — revenue $${Math.round(d.rev).toLocaleString("en-CA")}, expenses $${Math.round(d.exp).toLocaleString("en-CA")}, profit $${Math.round(profit).toLocaleString("en-CA")}`}</title>
-            <rect className="bar" x={x} y={height - hr} width={bw} height={hr}
-              rx={Math.min(4, bw / 3)} fill="#2e4638"
-              style={{ animationDelay: `${i * 0.05}s` }} />
-            <rect className="bar" x={x + bw + 3} y={height - he} width={bw} height={he}
-              rx={Math.min(4, bw / 3)} fill="#c09aa6"
-              style={{ animationDelay: `${i * 0.05 + 0.03}s` }} />
-            <text x={x + gw / 2} y={height + 16} textAnchor="middle" fontSize="11" fill="#6d7263">
-              {d.label}
-            </text>
-          </g>
-        );
-      })}
-    </svg>
+    <div className="chart" role="img">
+      <div className="chart-plot" style={{ height }}>
+        {data.map((d, i) => {
+          const rev = Number(d.rev) || 0;
+          const exp = Number(d.exp) || 0;
+          const money0 = (v) => "$" + Math.round(v).toLocaleString("en-CA");
+          return (
+            <div className="chart-col chart-pair" key={i}
+              title={`${d.label} — revenue ${money0(rev)}, expenses ${money0(exp)}, profit ${money0(rev - exp)}`}>
+              <span className="chart-bar is-now" style={{ height: `${Math.max(1.5, (rev / max) * 100)}%`, animationDelay: `${i * 0.04}s` }} />
+              <span className="chart-bar is-exp" style={{ height: `${Math.max(1.5, (exp / max) * 100)}%`, animationDelay: `${i * 0.04 + 0.02}s` }} />
+            </div>
+          );
+        })}
+      </div>
+      <div className="chart-labels">
+        {data.map((d, i) => <span key={i}>{d.label}</span>)}
+      </div>
+    </div>
   );
 }
 
-const DONUT_COLORS = ["#2e4638", "#b08d57", "#6d4450", "#96702a", "#8ba084", "#a04a2e"];
+const DONUT_COLORS = ["#7c222a", "#af7d2f", "#2f4a3a", "#c8848c", "#5a1c24", "#8f877d"];
 
 export function Donut({ data, size = 132 }) {
   // data: [{ label, value }]
@@ -223,7 +192,7 @@ export function Donut({ data, size = 132 }) {
   return (
     <div className="donut-wrap">
       <svg viewBox="0 0 110 110" width={size} height={size} className="donut-ring">
-        <circle cx="55" cy="55" r={R} fill="none" stroke="#edece4" strokeWidth="15" />
+        <circle cx="55" cy="55" r={R} fill="none" stroke="#ebe3d6" strokeWidth="13" />
         {data.map((d, i) => {
           const frac = d.value / total;
           const dash = `${frac * C} ${C}`;
@@ -235,7 +204,7 @@ export function Donut({ data, size = 132 }) {
               key={i}
               cx="55" cy="55" r={R} fill="none"
               stroke={DONUT_COLORS[i % DONUT_COLORS.length]}
-              strokeWidth="15"
+              strokeWidth="13"
               strokeDasharray={dash}
               strokeDashoffset={offset}
               strokeLinecap="butt"
@@ -245,11 +214,11 @@ export function Donut({ data, size = 132 }) {
             </circle>
           );
         })}
-        <text x="55" y="52" textAnchor="middle" fontSize="17" fontWeight="700" fill="#23271f">
+        <text x="55" y="53" textAnchor="middle" fontSize="19" fontWeight="500" fill="#1f2a23" className="donut-num">
           {data.reduce((s, d) => s + d.value, 0)}
         </text>
-        <text x="55" y="66" textAnchor="middle" fontSize="8.5" fill="#6d7263">
-          total
+        <text x="55" y="67" textAnchor="middle" fontSize="7" fill="#8f877d" letterSpacing="1.2">
+          TOTAL
         </text>
       </svg>
       <div className="legend">
@@ -273,8 +242,8 @@ export function Leaderboard({ rows, valueKey = "value", labelKey = "label", fmt 
         <div key={i} style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <span style={{
             width: 22, height: 22, borderRadius: 99, flexShrink: 0,
-            background: i === 0 ? "#f3ecdf" : "#eeede6",
-            color: i === 0 ? "#8a6b3c" : "#6d7263",
+            background: i === 0 ? "#f4e8d2" : "#ece6dc",
+            color: i === 0 ? "#8a5f1c" : "#5f574f",
             display: "inline-flex", alignItems: "center", justifyContent: "center",
             fontSize: 11.5, fontWeight: 700,
           }}>
@@ -287,9 +256,7 @@ export function Leaderboard({ rows, valueKey = "value", labelKey = "label", fmt 
               style={{
                 width: `${((Number(r[valueKey]) || 0) / max) * 100}%`,
                 animationDelay: `${i * 0.08}s`,
-                background: i === 0
-                  ? "#b08d57"
-                  : undefined,
+                background: i === 0 ? "#af7d2f" : undefined,
               }}
             />
           </div>
@@ -299,5 +266,33 @@ export function Leaderboard({ rows, valueKey = "value", labelKey = "label", fmt 
         </div>
       ))}
     </div>
+  );
+}
+
+/* A gajra: a garland of jasmine buds strung on a drooping thread, with the odd
+   marigold and rose bead. Used as the one decorative moment on the sign-in page
+   and the customer order form. Pure SVG, deterministic, scales with its width. */
+export function Garland({ width = 640, sag = 92, beads = 31, bud = "#fbf3ec", thread = "rgba(251,243,236,0.55)", accents = ["#e0a63b", "#e9b6b4"], className, animate = true }) {
+  const P0 = [-12, 18], P1 = [width / 2, 18 + sag * 2], P2 = [width + 12, 18];
+  const at = (t) => [0, 1].map((k) => (1 - t) * (1 - t) * P0[k] + 2 * (1 - t) * t * P1[k] + t * t * P2[k]);
+  const pts = Array.from({ length: beads }, (_, i) => at(0.03 + (0.94 * i) / (beads - 1)));
+  const low = at(0.5);
+  const h = 18 + sag + 70;
+  return (
+    <svg className={className} viewBox={`0 0 ${width} ${h}`} width="100%" aria-hidden="true" focusable="false">
+      <path d={`M${P0[0]},${P0[1]} Q${P1[0]},${P1[1]} ${P2[0]},${P2[1]}`} fill="none" stroke={thread} strokeWidth="1.4" />
+      <path d={`M${low[0]},${low[1]} L${low[0]},${low[1] + 54}`} stroke={thread} strokeWidth="1.2" />
+      {pts.map(([x, y], i) => {
+        const tone = i % 6 === 3 ? accents[0] : i % 9 === 7 ? accents[1] : bud;
+        return (
+          <ellipse key={i} cx={x} cy={y} rx="5.6" ry="6.6" fill={tone}
+            style={animate ? { animation: `bead-in 0.5s ${0.25 + i * 0.035}s cubic-bezier(.22,.61,.36,1) both`, transformOrigin: `${x}px ${y}px`, transformBox: "view-box" } : undefined} />
+        );
+      })}
+      {[18, 32, 46].map((dy, i) => (
+        <ellipse key={"t" + i} cx={low[0]} cy={low[1] + dy} rx={i === 2 ? 6.5 : 5} ry={i === 2 ? 8 : 6} fill={i === 2 ? accents[0] : bud}
+          style={animate ? { animation: `bead-in 0.5s ${1.4 + i * 0.08}s cubic-bezier(.22,.61,.36,1) both`, transformOrigin: `${low[0]}px ${low[1] + dy}px`, transformBox: "view-box" } : undefined} />
+      ))}
+    </svg>
   );
 }

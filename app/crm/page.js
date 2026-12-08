@@ -28,6 +28,18 @@ function Kpi({ label, value, sub, tone, bar, href }) {
   return href ? <Link href={href}>{body}</Link> : body;
 }
 
+function StatRow({ label, value, sub, tone, href }) {
+  const body = (
+    <>
+      <div><div className="sl-label">{label}</div>{sub && <div className="sl-sub">{sub}</div>}</div>
+      <div className={"sl-value" + (tone ? ` ${tone}` : "")}>{value}</div>
+    </>
+  );
+  return href
+    ? <Link href={href} className="statlist-row">{body}</Link>
+    : <div className="statlist-row">{body}</div>;
+}
+
 export default async function SalesOverview({ searchParams }) {
   const user = await requireUser();
   const sp = await searchParams;
@@ -62,13 +74,14 @@ export default async function SalesOverview({ searchParams }) {
   return (
     <>
       <Nav user={user} />
-      <div className="page" style={{ maxWidth: 1240 }}>
+      <div className="page">
         <div className="page-title">Sales overview</div>
-        <div className="page-sub">{range.label}{pipeline !== "all" ? ` · ${pipeline.toUpperCase()}` : " · B2B + B2C"}{!viewAll ? " · your numbers" : owner ? ` · ${users.find((u) => u.id === owner)?.name}` : ""}. Everything below is calculated live from orders, invoices, payments and the pipeline.</div>
+        <div className="page-sub">{range.label}{pipeline !== "all" ? ` · ${pipeline.toUpperCase()}` : " · B2B + B2C"}{!viewAll ? " · your numbers" : owner ? ` · ${users.find((u) => u.id === owner)?.name}` : ""} · live from orders, invoices, payments and the pipeline.</div>
         <SalesSubNav canTeam={can(user, "crm.team", crm)} />
         <Suspense><SalesFilters users={plain(viewAll ? users : [])} showOwner={viewAll} /></Suspense>
 
-        <div className="card" style={{ padding: 0, marginBottom: 14 }}>
+        <div className="card" style={{ padding: 0, marginBottom: 16 }}
+          title="Four separate measures of the same money moving through the business — they are never added together.">
           <div className="ladder">
             <div><div className="l-label">Closed-won</div><div className="l-value">{m0(m.closedWon)}</div><div className="l-note">{m.dealsWon} deal{m.dealsWon === 1 ? "" : "s"} won · sales value</div></div>
             <div><div className="l-label">Booked orders</div><div className="l-value">{m0(m.booked)}</div><div className="l-note">{m.bookedCount} orders created</div></div>
@@ -76,8 +89,6 @@ export default async function SalesOverview({ searchParams }) {
             <div><div className="l-label">Collected</div><div className="l-value">{m0(m.collected)}</div><div className="l-note">payments received</div></div>
           </div>
         </div>
-        <div className="field-hint" style={{ marginTop: -8, marginBottom: 14 }}>Four separate measures of the same money moving through the business — they are never added together.</div>
-
         <div className="kpis">
           <Kpi label="Sales target" value={m.target ? m0(m.target) : "Not set"} sub={m.target ? `${pct(m.attainment)} attained${m.targetFrom ? ` · pro-rated from the ${m.targetFrom} target` : ""}` : "set one in Team & targets"} tone={targetTone} bar={m.attainment} href="/crm/team" />
           <Kpi label="Gap to target" value={m.gap == null ? "—" : m.gap <= 0 ? "Hit" : m0(m.gap)} sub={m.gap != null && m.gap > 0 ? `forecast covers ${m0(Math.max(0, m.forecast - m.closedWon))} of it` : null} />
@@ -87,34 +98,34 @@ export default async function SalesOverview({ searchParams }) {
           <Kpi label="Est. gross profit (booked)" value={m0(m.estGrossProfit)} sub={m.booked ? `estimated on ${m0(m.estimatedOn)} of ${m0(m.booked)} booked` : "no orders yet"} />
         </div>
 
-        <div className="grid grid-2" style={{ alignItems: "start", marginBottom: 14 }}>
+        <div className="grid grid-2" style={{ alignItems: "start", marginBottom: 16 }}>
           <div className="card">
             <div className="card-title">Activity</div>
-            <div className="kpis" style={{ marginBottom: 0 }}>
-              <Kpi label="New leads" value={m.newLeads} sub={`${m.newOpps} new deals`} href="/crm/leads" />
-              <Kpi label="Outreach" value={m.outreach} sub={`${m.calls} calls · ${m.messages} messages`} href="/crm/activities" />
-              <Kpi label="Decision-maker conversations" value={m.conversations} />
-              <Kpi label="Meetings booked" value={m.meetingsBooked} sub={`${m.meetingsCompleted} completed`} />
-              <Kpi label="Quotes issued" value={m.quotesIssued} sub={`${pct(m.quoteConversion)} accepted`} />
-              <Kpi label="Customers" value={m.newCustomers} sub={`new · ${m.returningCustomers} returning`} />
+            <div className="statlist">
+              <StatRow label="New leads" value={m.newLeads} sub={`${m.newOpps} new deals`} href="/crm/leads" />
+              <StatRow label="Outreach" value={m.outreach} sub={`${m.calls} calls · ${m.messages} messages`} href="/crm/activities" />
+              <StatRow label="Decision-maker conversations" value={m.conversations} />
+              <StatRow label="Meetings booked" value={m.meetingsBooked} sub={`${m.meetingsCompleted} completed`} />
+              <StatRow label="Quotes issued" value={m.quotesIssued} sub={`${pct(m.quoteConversion)} accepted`} />
+              <StatRow label="New customers" value={m.newCustomers} sub={`${m.returningCustomers} returning`} />
             </div>
           </div>
           <div className="card">
             <div className="card-title">Outcomes</div>
-            <div className="kpis" style={{ marginBottom: 0 }}>
-              <Kpi label="Deals won" value={m.dealsWon} sub={`${m.dealsLost} lost`} />
-              <Kpi label="Win rate" value={pct(m.winRate)} />
-              <Kpi label="Average deal" value={m0(m.avgDeal)} />
-              <Kpi label="Average sales cycle" value={m.cycleDays == null ? "—" : `${Math.round(m.cycleDays)}d`} sub="first touch → won" />
-              {!isB2C && viewAll && <Kpi label="Active contract revenue" value={`${m0(m.contractMonthly)}/mo`} href="/crm/contracts" />}
-              {!isB2C && viewAll && <Kpi label="Renewal opportunities" value={m.renewalCount} sub={m.renewalCount ? `${m0(m.renewalValue)}/mo up for renewal` : null} tone={m.renewalCount ? "bad" : ""} href="/crm/contracts?status=renewal_due" />}
+            <div className="statlist">
+              <StatRow label="Deals won" value={m.dealsWon} sub={`${m.dealsLost} lost`} />
+              <StatRow label="Win rate" value={pct(m.winRate)} />
+              <StatRow label="Average deal" value={m0(m.avgDeal)} />
+              <StatRow label="Average sales cycle" value={m.cycleDays == null ? "—" : `${Math.round(m.cycleDays)}d`} sub="first touch → won" />
+              {!isB2C && viewAll && <StatRow label="Active contract revenue" value={`${m0(m.contractMonthly)}/mo`} href="/crm/contracts" />}
+              {!isB2C && viewAll && <StatRow label="Renewals coming up" value={m.renewalCount} sub={m.renewalCount ? `${m0(m.renewalValue)}/mo up for renewal` : "none due in the next 45 days"} tone={m.renewalCount ? "bad" : ""} href="/crm/contracts?status=renewal_due" />}
             </div>
           </div>
         </div>
 
         <div className="grid grid-2" style={{ alignItems: "start" }}>
           <div className="card">
-            <div className="card-title">Conversion — deals created {range.label.toLowerCase()}, by furthest stage reached</div>
+            <div className="card-title">Conversion<small>deals created {range.label.toLowerCase()}, by the furthest stage they reached</small></div>
             {m.funnel.map((f) => {
               const max = Math.max(1, ...f.stages.map((s) => s.n));
               return (
@@ -125,7 +136,7 @@ export default async function SalesOverview({ searchParams }) {
                     {f.stages.map((s, i) => (
                       <div className="funnel-row" key={s.key}>
                         <span>{s.label}</span>
-                        <div className="funnel-track"><div className="funnel-fill" style={{ width: `${(s.n / max) * 100}%`, opacity: 1 - i * 0.05 }} /></div>
+                        <div className="funnel-track"><div className="funnel-fill" style={{ width: `${(s.n / max) * 100}%`, opacity: 1 - i * 0.06 }} /></div>
                         <span className="fv">{s.n}{i > 0 && f.stages[0].n ? ` · ${Math.round((s.n / Math.max(1, f.stages[0].n)) * 100)}%` : ""}</span>
                       </div>
                     ))}

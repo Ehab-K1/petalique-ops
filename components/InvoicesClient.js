@@ -10,11 +10,18 @@ import { IconPlus } from "./icons";
 
 const KIND_LABEL = { invoice: "Invoice", quote: "Quotation" };
 const STATUS_STYLE = {
-  draft: "pill-gray", sent: "pill-amber", accepted: "pill-wine",
+  draft: "pill-gray", sent: "pill-amber", signed: "pill-amber", accepted: "pill-wine",
   partial: "pill-amber", paid: "pill-green", void: "pill-rust",
   declined: "pill-gray", expired: "pill-gray",
 };
 const METHODS = [["cash", "Cash"], ["e_transfer", "E-transfer"], ["card", "Card"], ["paypal", "PayPal"], ["other", "Other"]];
+
+/* "Dec 9, 2:14 p.m." for a signing time */
+function signedShort(ts) {
+  const d = new Date(ts);
+  if (isNaN(d.getTime())) return "";
+  return d.toLocaleString("en-CA", { timeZone: "America/Toronto", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+}
 
 function blankForm(defaultTax) {
   return {
@@ -64,6 +71,7 @@ export default function InvoicesClient({ prefill, invoices, customers, orders, d
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState(null);
   const [paying, setPaying] = useState(null); // invoice being paid
+  const [reading, setReading] = useState(null); // a client's "Ask for changes" message
   const [form, setForm] = useState(blankForm(defaultTax));
   const [payForm, setPayForm] = useState({ amount: "", method: "e_transfer", paid_date: localDateISO(), reference: "" });
   const [error, setError] = useState("");
@@ -462,6 +470,22 @@ export default function InvoicesClient({ prefill, invoices, customers, orders, d
         </Modal>
       )}
 
+      {reading && (
+        <Modal title={`Changes asked for — ${reading.number}`} onClose={() => setReading(null)}>
+          <p className="muted" style={{ marginTop: 0 }}>
+            {reading.customer_name} wrote on the quote link{reading.change_request_at ? `, ${signedShort(reading.change_request_at)}` : ""}:
+          </p>
+          <blockquote className="change-quote">{reading.change_request}</blockquote>
+          <p className="muted">
+            Edit the quote to make the changes; saving it clears this message. The client opens the same link to see the new version.
+          </p>
+          <div className="form-foot">
+            <button className="btn btn-ghost" type="button" onClick={() => setReading(null)}>Close</button>
+            <button className="btn" type="button" onClick={() => { const inv = reading; setReading(null); startEdit(inv); }}>Edit the quote</button>
+          </div>
+        </Modal>
+      )}
+
       {paying && (
         <Modal title={`Record payment — ${paying.number}`} onClose={() => setPaying(null)}>
           <form className="stack" onSubmit={submitPay}>
@@ -516,7 +540,8 @@ export default function InvoicesClient({ prefill, invoices, customers, orders, d
                   const balance = Math.max(0, t2.total - paid);
                   const link = `${origin}/i/${inv.token}`;
                   const shown = shownStatus(inv);
-                  const statuses = inv.kind === "quote" ? ["draft", "sent", "accepted", "declined", "expired", "void"] : ["draft", "sent", "partial", "paid", "void"];
+                  const statuses = inv.kind === "quote" ? ["draft", "sent", "signed", "accepted", "declined", "expired", "void"] : ["draft", "sent", "partial", "paid", "void"];
+                  const cardPaid = (Number(inv.card_cents) || 0) / 100;
                   return (
                     <tr key={inv.id}>
                       <td>
@@ -526,6 +551,16 @@ export default function InvoicesClient({ prefill, invoices, customers, orders, d
                           {inv.order_id ? <> · <Link href={`/orders/${inv.order_id}`} className="link-green">order {inv.order_id}</Link></> : null}
                           {inv.opportunity_id ? <> · <Link href={`/crm/opportunities/${inv.opportunity_id}`} className="link-green">deal</Link></> : null}
                         </div>
+                        {inv.signed_by && (
+                          <div className="sub">
+                            Signed online{inv.signed_by !== inv.customer_name ? ` by ${inv.signed_by}` : ""}{inv.signed_at ? ` ${signedShort(inv.signed_at)}` : ""}
+                          </div>
+                        )}
+                        {inv.change_request && (
+                          <div className="sub">
+                            <button type="button" className="link-btn changes-flag" onClick={() => setReading(inv)}>Changes asked for</button>
+                          </div>
+                        )}
                       </td>
                       <td>
                         {inv.customer_id
@@ -539,6 +574,9 @@ export default function InvoicesClient({ prefill, invoices, customers, orders, d
                       </td>
                       <td className="num">
                         <span className="fig" style={{ fontSize: 17 }}>{money(t2.total)}</span>
+                        {inv.kind === "quote" && cardPaid > 0 && (
+                          <div className="sub" style={{ color: "var(--ok)" }}>{money(cardPaid)} paid by card</div>
+                        )}
                         {inv.kind === "invoice" && paid > 0 && (
                           <div className="sub" style={{ color: balance > 0 ? "var(--rust)" : "var(--ok)" }}>
                             {balance > 0 ? `${money(balance)} to go` : "settled"}

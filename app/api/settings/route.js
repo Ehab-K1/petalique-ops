@@ -6,6 +6,8 @@ import { APP_PERMS, DEFAULT_APP_PERMS, getAppPerms, mergePerms } from "@/lib/app
 import { getSecurity, mergeSecurity } from "@/lib/security/policy.js";
 import { getPrivacy, mergePrivacy } from "@/lib/privacy";
 import { todayISO } from "@/lib/dates";
+import { getPayments, mergePayments } from "@/lib/payments/config.js";
+import { stripeConfig } from "@/lib/payments/stripe.js";
 
 const NUMERIC = new Set(["tax_rate", "deposit_pct", "payment_terms_days", "quote_valid_days"]);
 const LIMITS = { tax_rate: [0, 30], deposit_pct: [0, 100], payment_terms_days: [0, 365], quote_valid_days: [0, 365] };
@@ -19,8 +21,10 @@ const ROLE_WORD = { manager: "managers", staff: "staff" };
 export async function GET() {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ error: "Not signed in." }, { status: 401 });
-  const business = await getBusiness();
-  return NextResponse.json({ business });
+  const sql = await db();
+  const business = await getBusiness(sql);
+  const payments = user.role === "admin" ? await getPayments(sql) : undefined;
+  return NextResponse.json({ business, payments });
 }
 
 export async function POST(request) {
@@ -105,6 +109,28 @@ export async function POST(request) {
       ON CONFLICT (key) DO UPDATE SET value = ${JSON.stringify(next)}, updated_at = now()`;
     await logActivity(sql, user, "updated", "settings", null, "updated the privacy notice details");
     return NextResponse.json({ ok: true, privacy: next });
+  }
+
+  // Online signing and card payments: { payments: { signing?, cards?, terms? } }
+  if (b.payments) {
+    const current = await getPayments(sql);
+    const patch = {};
+    if (b.payments.signing !== undefined) patch.signing = !!b.payments.signing;
+    if (b.payments.cards !== undefined) patch.cards = !!b.payments.cards;
+    if (b.payments.terms !== undefined) patch.terms = String(b.payments.terms || "").replace(/\r\n/g, "\n").trim();
+    if (patch.cards && !stripeConfig().ready) {
+      return NextResponse.json({ error: "Add STRIPE_SECRET_KEY in Vercel first, then redeploy." }, { status: 400 });
+    }
+    const termsChanged = patch.terms !== undefined && patch.terms !== current.terms;
+    const next = mergePayments({ ...current, ...patch, termsUpdatedOn: termsChanged ? todayISO() : current.termsUpdatedOn });
+    await sql`INSERT INTO settings (key, value, updated_at) VALUES ('payments', ${JSON.stringify(next)}, now())
+      ON CONFLICT (key) DO UPDATE SET value = ${JSON.stringify(next)}, updated_at = now()`;
+    const words = [];
+    if (current.signing !== next.signing) words.push(next.signing ? "turned on online signing" : "turned off online signing");
+    if (current.cards !== next.cards) words.push(next.cards ? "turned on card payments" : "turned off card payments");
+    if (termsChanged) words.push("changed the booking terms");
+    if (words.length) await logActivity(sql, user, "updated", "settings", null, `payments: ${words.join("; ")}`);
+    return NextResponse.json({ ok: true, payments: next });
   }
 
   return NextResponse.json({ ok: true });

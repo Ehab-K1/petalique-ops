@@ -1,6 +1,7 @@
 import { db, getBusiness } from "@/lib/db";
 import { getPrivacy } from "@/lib/privacy";
 import { getSecurity } from "@/lib/security/policy.js";
+import { getPayments } from "@/lib/payments/config.js";
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +18,7 @@ function longDate(iso) {
 /* The public privacy notice, filled in from Settings → Business and Settings → Privacy. */
 export default async function PrivacyPage() {
   const sql = await db();
-  const [business, privacy, security] = await Promise.all([getBusiness(sql), getPrivacy(sql), getSecurity(sql)]);
+  const [business, privacy, security, payments] = await Promise.all([getBusiness(sql), getPrivacy(sql), getSecurity(sql), getPayments(sql)]);
   // say only what's true of how this studio has sign-in set up
   const signIn = {
     everyone: "Staff sign in with their own account, a strong password and a code from their phone",
@@ -54,7 +55,12 @@ export default async function PrivacyPage() {
           <h2>What we collect</h2>
           <ul>
             <li><strong>When you order or ask for a quote:</strong> your name, phone, email, the delivery or event address and date, what you'd like, any notes or card message, and how you'd like us to reach you.</li>
-            <li><strong>When you pay:</strong> the amount, date, payment method and reference. Card details are handled by the payment provider; we don't store card numbers.</li>
+            {payments.signing && (
+              <li><strong>When you sign a quote online:</strong> the name you type, the date and time, your internet (IP) address and browser, and a fingerprint of the exact quote and terms you accepted, so we can show what was agreed.</li>
+            )}
+            <li><strong>When you pay:</strong> the amount, date, payment method and reference. {payments.cards
+              ? "Card payments are processed by Stripe, which receives your card details directly; we never see or store card numbers."
+              : "Card details are handled by the payment provider; we don't store card numbers."}</li>
             <li><strong>Photos:</strong> pictures of your arrangement and, for deliveries, of where it was left, so we can show it arrived.</li>
             <li><strong>For businesses we work with:</strong> contact details of the people we deal with and notes about our conversations.</li>
           </ul>

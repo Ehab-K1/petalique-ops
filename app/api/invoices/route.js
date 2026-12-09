@@ -8,6 +8,9 @@ import { changeStage, convertOpportunity } from "@/lib/crm";
 import { stageIndex } from "@/lib/crm-constants";
 import { todayISO, addDays } from "@/lib/dates";
 import { userCan } from "@/lib/app-perms";
+import { createOrderFromDocument, carryQuotePayments } from "@/lib/documents";
+import { fingerprint } from "@/lib/payments/math.js";
+import { closeOpenCheckouts } from "@/lib/payments/flow.js";
 
 /* Keep a quote's sales deal in step: sent → Quote/Proposal Sent, accepted → won + order. */
 async function syncQuoteToDeal(sql, user, invoiceId) {
@@ -100,6 +103,7 @@ export async function POST(request) {
       RETURNING id, number, token`;
     await logActivity(sql, user, "created", "invoice", rows[0].id,
       `created ${number} from order #${o.id} (${o.customer_name})`, { order_id: o.id });
+    if (kind === "invoice") await carryQuotePayments(sql, rows[0].id);
     return NextResponse.json({ ok: true, ...rows[0] });
   }
 
@@ -152,6 +156,7 @@ export async function POST(request) {
     RETURNING id, number, token`;
   await logActivity(sql, user, "created", "invoice", rows[0].id,
     `created ${number} for ${String(b.customer_name).trim()}`);
+  if (kind === "invoice" && b.order_id) await carryQuotePayments(sql, rows[0].id);
   if (b.opportunity_id) {
     const oid = parseInt(b.opportunity_id, 10);
     await sql`UPDATE opportunities SET quote_id = COALESCE(quote_id, ${rows[0].id}), customer_id = COALESCE(customer_id, ${customerId}) WHERE id = ${oid}`;
@@ -184,6 +189,10 @@ export async function PATCH(request) {
   if (b.status !== undefined) {
     const [inv] = await sql`SELECT number, status, order_id, kind FROM invoices WHERE id = ${b.id}`;
     await sql`UPDATE invoices SET status = ${b.status} WHERE id = ${b.id}`;
+    if (globalThis.__pfSchemaReady7 && ["accepted", "declined", "void", "expired"].includes(b.status)) {
+      await sql`UPDATE invoices SET change_request = '', change_request_at = NULL WHERE id = ${b.id} AND change_request <> ''`;
+      if (b.status !== "accepted") await closeOpenCheckouts(sql, parseInt(b.id, 10));
+    }
     // Marking an invoice paid by hand also settles its linked order.
     if (b.status === "paid" && inv?.order_id) {
       await sql`UPDATE orders SET payment_status = 'paid' WHERE id = ${inv.order_id}`;
@@ -207,6 +216,7 @@ export async function PATCH(request) {
         name: b.customer_name, phone: b.customer_phone, email: b.customer_email,
       });
     }
+    const [before] = await sql`SELECT * FROM invoices WHERE id = ${b.id}`;
     await sql`UPDATE invoices SET
       customer_id = ${customerId},
       customer_name = ${String(b.customer_name).trim()},
@@ -226,6 +236,18 @@ export async function PATCH(request) {
       WHERE id = ${b.id}`;
     await logActivity(sql, user, "updated", "invoice", parseInt(b.id, 10),
       `updated invoice #${b.id} — ${String(b.customer_name).trim()}`);
+    if (globalThis.__pfSchemaReady7 && before?.kind === "quote") {
+      const [after] = await sql`SELECT * FROM invoices WHERE id = ${b.id}`;
+      // a changed quote no longer matches what the client signed: they sign again
+      if (before.status === "signed" && fingerprint(before) !== fingerprint(after)) {
+        await sql`UPDATE invoices SET status = 'sent' WHERE id = ${b.id} AND status = 'signed'`;
+        await closeOpenCheckouts(sql, before.id);
+        await logActivity(sql, user, "status", "invoice", parseInt(b.id, 10),
+          `changed ${after.number} after it was signed; the client will be asked to sign again`);
+      }
+      // editing is the studio's answer to "Ask for changes"
+      if (before.change_request) await sql`UPDATE invoices SET change_request = '', change_request_at = NULL WHERE id = ${b.id}`;
+    }
   }
 
   // convert quote → invoice
@@ -246,6 +268,7 @@ export async function PATCH(request) {
       RETURNING id, number`;
     if (inv.opportunity_id) await sql`UPDATE invoices SET opportunity_id = ${inv.opportunity_id} WHERE id = ${rows[0].id}`;
     await sql`UPDATE invoices SET status = 'accepted' WHERE id = ${b.id}`;
+    await carryQuotePayments(sql, rows[0].id, inv.id);
     await logActivity(sql, user, "converted", "invoice", rows[0].id,
       `converted ${inv.number} into ${number}`);
     return NextResponse.json({ ok: true, ...rows[0] });
@@ -266,36 +289,8 @@ export async function PATCH(request) {
       return NextResponse.json({ ok: true, orderId: r.orderId });
     }
 
-    const items = Array.isArray(inv.items) ? inv.items : [];
-    const itemsDesc = items.map((it) => `${it.qty}× ${it.name ?? it.desc ?? ""}`.trim()).filter(Boolean).join(", ").slice(0, 500)
-      || String(inv.notes || "").slice(0, 500) || "See invoice for details";
-    const totals = invoiceTotals(inv);
-    const today = todayISO();
-    const dueDate = toISODate(inv.due_date);
-    const deliveryDate = dueDate || today;
-    const hasAddress = String(inv.customer_address || "").trim().length > 0;
-    const notes = [
-      `Converted from ${inv.kind === "quote" ? "quotation" : "invoice"} ${inv.number}`,
-      inv.event_date ? `Event date(s): ${inv.event_date}` : "",
-    ].filter(Boolean).join(" · ");
-
-    const rows = await sql`
-      INSERT INTO orders (customer_id, customer_name, phone, email, order_type, items_desc,
-                          delivery_date, delivery_time, address, payment_status, total, notes,
-                          fulfillment_type, occasion, source)
-      VALUES (${inv.customer_id}, ${inv.customer_name}, ${inv.customer_phone || ""}, ${inv.customer_email || ""},
-              ${"retail"}, ${itemsDesc},
-              ${deliveryDate}, ${""}, ${inv.customer_address || ""},
-              ${inv.status === "paid" ? "paid" : "unpaid"}, ${totals.total},
-              ${notes},
-              ${hasAddress ? "delivery" : "pickup"}, ${""}, ${"invoice"})
-      RETURNING id`;
-
-    await sql`UPDATE invoices SET order_id = ${rows[0].id} WHERE id = ${b.id}`;
-    await syncOrderPayment(sql, rows[0].id);
-    await logActivity(sql, user, "converted", "order", rows[0].id,
-      `created order #${rows[0].id} from ${inv.number}`, { invoice_id: inv.id });
-    return NextResponse.json({ ok: true, orderId: rows[0].id });
+    const orderId = await createOrderFromDocument(sql, user, inv);
+    return NextResponse.json({ ok: true, orderId });
   }
 
   return NextResponse.json({ ok: true });

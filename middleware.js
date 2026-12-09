@@ -48,7 +48,9 @@ export function middleware(request) {
   const { pathname } = request.nextUrl;
 
   if (pathname.startsWith("/api/")) {
-    if (UNSAFE.has(request.method) && !pathname.startsWith("/api/cron/") && !sameSite(request)) {
+    // the daily job and Stripe's notifications come from servers, not browsers; each checks its own secret
+    const serverToServer = pathname.startsWith("/api/cron/") || pathname.startsWith("/api/webhooks/");
+    if (UNSAFE.has(request.method) && !serverToServer && !sameSite(request)) {
       return NextResponse.json({ error: "Blocked: this request came from another website." }, { status: 403 });
     }
     return NextResponse.next();

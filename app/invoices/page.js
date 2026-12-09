@@ -46,7 +46,27 @@ export default async function InvoicesPage({ searchParams }) {
     }
   }
 
-  const invoices = await sql`
+  // v7 adds who signed online and what was paid by card through the link
+  const invoices = globalThis.__pfSchemaReady7
+    ? await sql`
+    SELECT i.*, COALESCE(pp.paid, 0)::numeric AS paid,
+           sg.signer_name AS signed_by, sg.signed_at, COALESCE(cs.card_cents, 0)::int AS card_cents
+    FROM invoices i
+    LEFT JOIN (
+      SELECT invoice_id, SUM(amount) AS paid FROM payments
+      WHERE deleted_at IS NULL AND invoice_id IS NOT NULL GROUP BY invoice_id
+    ) pp ON pp.invoice_id = i.id
+    LEFT JOIN LATERAL (
+      SELECT signer_name, signed_at FROM quote_signatures s
+      WHERE s.invoice_id = i.id AND s.erased_at IS NULL ORDER BY s.signed_at DESC LIMIT 1
+    ) sg ON true
+    LEFT JOIN (
+      SELECT invoice_id, SUM(amount_cents) AS card_cents FROM checkout_sessions WHERE status = 'paid' GROUP BY invoice_id
+    ) cs ON cs.invoice_id = i.id
+    WHERE i.deleted_at IS NULL
+    ORDER BY i.created_at DESC
+    LIMIT 300`
+    : await sql`
     SELECT i.*, COALESCE(pp.paid, 0)::numeric AS paid
     FROM invoices i
     LEFT JOIN (

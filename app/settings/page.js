@@ -16,6 +16,10 @@ import SystemSettings from "@/components/admin/SystemSettings";
 import TrashSettings from "@/components/admin/TrashSettings";
 import SecuritySettings from "@/components/admin/SecuritySettings";
 import PrivacySettings from "@/components/admin/PrivacySettings";
+import PaymentsSettings from "@/components/admin/PaymentsSettings";
+import { getPayments } from "@/lib/payments/config.js";
+import { stripeConfig } from "@/lib/payments/stripe.js";
+import { headers } from "next/headers";
 import { getSecurity } from "@/lib/security/policy.js";
 import { getPrivacy } from "@/lib/privacy";
 import { todayISO, isoDate } from "@/lib/dates";
@@ -28,6 +32,7 @@ const TABS = [
   ["roles", "Roles & permissions", "What managers and staff can see and do. Admins can always do everything."],
   ["security", "Security", "How people sign in: two-step codes, how long sign-ins last, and what's protected automatically."],
   ["privacy", "Privacy", "Your privacy notice, how long information is kept, and the record of any privacy incidents."],
+  ["payments", "Payments", "Clients sign quotes and pay deposits and balances by card from their link."],
   ["brand", "Brand", "The sign-in page and the names this copy of the app carries."],
   ["catalog", "Catalog", "Products and add-ons on the public order form."],
   ["data", "Data & backup", "Take everything with you, any time, as spreadsheets."],
@@ -75,6 +80,26 @@ export default async function SettingsPage({ searchParams }) {
         businessEmail={business.email || ""}
         incidents={plain(incidents.map((i) => ({ ...i, ...Object.fromEntries(dayFields.map((k) => [k, i[k] ? isoDate(i[k]) : ""])) })))}
         today={todayISO()}
+      />
+    );
+  } else if (tab === "payments") {
+    const settings = await getPayments(sql);
+    const cfg = stripeConfig();
+    const h = await headers();
+    const host = h.get("x-forwarded-host") || h.get("host") || "";
+    const proto = h.get("x-forwarded-proto") || (host.startsWith("localhost") ? "http" : "https");
+    const base = /^https?:\/\//.test(process.env.APP_URL || "") ? String(process.env.APP_URL).replace(/\/+$/, "") : `${proto}://${host}`;
+    let lastEvent = null;
+    try {
+      const [ev] = await sql`SELECT received_at, error, processed_at FROM webhook_events ORDER BY received_at DESC LIMIT 1`;
+      if (ev) lastEvent = { when: timeAgo(ev.received_at), error: ev.processed_at ? "" : String(ev.error || "").slice(0, 120) };
+    } catch { /* table arrives with v7 */ }
+    body = (
+      <PaymentsSettings
+        settings={settings}
+        stripe={{ mode: cfg.mode, ready: cfg.ready, hasWebhookSecret: cfg.hasWebhookSecret }}
+        webhookUrl={`${base}/api/webhooks/stripe`}
+        lastEvent={lastEvent}
       />
     );
   } else if (tab === "brand") {

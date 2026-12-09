@@ -1,8 +1,15 @@
-# Petalique Ops — Studio OS (v6)
+# Petalique Ops — Studio OS (v7)
 
 The operations system for Petalique Flora: a connected CRM, order pipeline, invoicing,
 payments ledger, inventory, reporting, and a public order form — in one Next.js app.
 Runs on free tiers: **Vercel** (hosting) + **Neon** (Postgres).
+
+## Online signing and card payments (v7)
+
+Clients sign a quote from its link and pay the deposit by card through Stripe
+Checkout; the order books itself when the deposit is paid, and invoice links take
+the balance the same way. Off until turned on in Settings → Payments. Setup, how
+payments are confirmed, and test mode: **[PAYMENTS.md](PAYMENTS.md)**.
 
 ## Security and privacy (v6)
 
@@ -197,6 +204,9 @@ ADMIN_EMAIL=owner@petalique.com    # first-boot admin (only used on empty DB)
 ADMIN_PASSWORD=<something strong>
 CRON_SECRET=<long random string>   # locks the daily upkeep endpoint to Vercel's scheduler
 ANTHROPIC_API_KEY=...              # optional: read business cards from a photo
+STRIPE_SECRET_KEY=sk_test_...      # optional: card payments (sk_live_ on Production only)
+STRIPE_WEBHOOK_SECRET=whsec_...    # with card payments: Stripe's signing secret for /api/webhooks/stripe
+APP_URL=https://...                # optional: the address card pages send clients back to
 # RESET_2FA_FOR=you@example.com    # emergency only: see "Locked out" in SECURITY.md
 ```
 

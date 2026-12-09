@@ -114,7 +114,8 @@ before relying on it.
 | Delete it on request | Customer → ⋯ → Erase personal details. Name, phone, email, addresses, notes, conversation notes and order photos are removed for good; orders, invoices and payments stay with amounts and dates but no name, because the Canada Revenue Agency requires business records for six years |
 | Marketing consent and unsubscribes (CASL) | Consent type and date on customers and contacts; act on an unsubscribe within 10 business days |
 | Record every breach, keep the records 24 months, report serious ones | Settings → Privacy → Record an incident. Records can't be deleted from the app. If there's a real risk of significant harm, report to the Office of the Privacy Commissioner and tell the people affected as soon as possible |
-| Keep only what's needed | Sign-in records are deleted after 24 months, ended sessions after 90 days, rate-limit counters after 2 days, automatically. Trash is not emptied automatically, because it can hold tax records |
+| Keep only what's needed | Sign-in records are deleted after 24 months, ended sessions after 90 days, rate-limit counters after 2 days and Stripe notifications after 90 days, automatically. Trash is not emptied automatically, because it can hold tax records |
+| Online signatures | What a signature records is listed in the privacy notice. A customer's download includes `signatures.csv`; erasing them blanks the signer's name, IP address and browser |
 
 Reporting a breach to the Privacy Commissioner:
 https://www.priv.gc.ca/en/report-a-concern/report-a-privacy-breach-at-your-organization/report-a-privacy-breach-at-your-business/
@@ -134,6 +135,7 @@ June 2026). Review this section when it passes.
 | `CRON_SECRET` | Recommended. Locks the daily job to Vercel's scheduler |
 | `ANTHROPIC_API_KEY` | Optional. Reads business cards from a photo |
 | `RESET_2FA_FOR` | Emergency only, see "Locked out" below. Remove it straight after use |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Card payments. Test keys on Preview, live keys on Production only. See PAYMENTS.md |
 
 Settings → System checks these and warns about anything missing or risky.
 
@@ -173,6 +175,7 @@ phone again under Your account.
 npm test                 # unit tests, including RFC 4226/6238 test vectors
 npm run test:e2e         # against a running local server: sign-in, two-step,
                          # sessions, cross-site requests, headers, privacy tools
+node scripts/e2e-payments.mjs   # signing and card payments, against scripts/stripe-mock.mjs
 ```
 
 The end-to-end scripts refuse to run against production. They need

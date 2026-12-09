@@ -14,6 +14,11 @@ import CatalogSettings from "@/components/admin/CatalogSettings";
 import DataSettings from "@/components/admin/DataSettings";
 import SystemSettings from "@/components/admin/SystemSettings";
 import TrashSettings from "@/components/admin/TrashSettings";
+import SecuritySettings from "@/components/admin/SecuritySettings";
+import PrivacySettings from "@/components/admin/PrivacySettings";
+import { getSecurity } from "@/lib/security/policy.js";
+import { getPrivacy } from "@/lib/privacy";
+import { todayISO, isoDate } from "@/lib/dates";
 import { BRAND } from "@/lib/brand";
 
 export const dynamic = "force-dynamic";
@@ -21,6 +26,8 @@ export const dynamic = "force-dynamic";
 const TABS = [
   ["business", "Business", "Your details on invoices, quotes and the order form."],
   ["roles", "Roles & permissions", "What managers and staff can see and do. Admins can always do everything."],
+  ["security", "Security", "How people sign in: two-step codes, how long sign-ins last, and what's protected automatically."],
+  ["privacy", "Privacy", "Your privacy notice, how long information is kept, and the record of any privacy incidents."],
   ["brand", "Brand", "The sign-in page and the names this copy of the app carries."],
   ["catalog", "Catalog", "Products and add-ons on the public order form."],
   ["data", "Data & backup", "Take everything with you, any time, as spreadsheets."],
@@ -49,6 +56,27 @@ export default async function SettingsPage({ searchParams }) {
     const holders = { admin: [], manager: [], staff: [] };
     for (const u of users) (holders[u.role] || holders.staff).push(u.name);
     body = <RolesSettings perms={perms} defs={APP_PERMS} holders={holders} />;
+  } else if (tab === "security") {
+    const [policy, people] = await Promise.all([
+      getSecurity(sql),
+      sql`SELECT id, name, role, COALESCE(active, true) AS active, (totp_enabled_at IS NOT NULL) AS has2fa
+          FROM users ORDER BY COALESCE(active, true) DESC, name`,
+    ]);
+    body = <SecuritySettings policy={policy} people={plain(people)} />;
+  } else if (tab === "privacy") {
+    const [privacy, incidents] = await Promise.all([
+      getPrivacy(sql),
+      sql`SELECT * FROM privacy_incidents ORDER BY discovered_on DESC, id DESC`,
+    ]);
+    const dayFields = ["discovered_on", "reported_on", "notified_on"];
+    body = (
+      <PrivacySettings
+        privacy={privacy}
+        businessEmail={business.email || ""}
+        incidents={plain(incidents.map((i) => ({ ...i, ...Object.fromEntries(dayFields.map((k) => [k, i[k] ? isoDate(i[k]) : ""])) })))}
+        today={todayISO()}
+      />
+    );
   } else if (tab === "brand") {
     const rows = await sql`SELECT id, token, created_at, created_by_name FROM media
       WHERE entity = 'brand' AND kind = 'signin' AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 1`;

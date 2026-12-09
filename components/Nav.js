@@ -6,7 +6,6 @@ import { useEffect, useState } from "react";
 import CommandPalette from "./CommandPalette";
 import NotificationBell from "./NotificationBell";
 import LiveSync from "./LiveSync";
-import AccountMenu from "./AccountMenu";
 import { BRAND } from "@/lib/brand";
 import {
   IconDashboard, IconFlower, IconFile, IconBanknote, IconUsers, IconUser,
@@ -179,7 +178,13 @@ export default function Nav({ user }) {
           Customer order form
         </a>
         <div className="side-user">
-          <AccountMenu user={user} onSignOut={logout} />
+          <Link href="/account" className={"side-user-btn" + (pathname === "/account" ? " on" : "")} aria-label="Your account">
+            <span className="side-avatar" aria-hidden="true">{(user.name || "?").slice(0, 1).toUpperCase()}</span>
+            <span className="side-user-meta">
+              <span className="side-user-name">{user.name}</span>
+              <span className="side-user-role">{{ admin: "Admin", manager: "Manager", staff: "Staff" }[user.role] || user.role}</span>
+            </span>
+          </Link>
           <button className="side-logout" onClick={logout} title="Sign out" aria-label="Sign out">
             <IconLogout size={14} />
           </button>

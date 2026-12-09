@@ -16,6 +16,9 @@ export default function CustomerDetail({ customer, orders, invoices, payments, a
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [merging, setMerging] = useState(false);
+  const [erasing, setErasing] = useState(false);
+  const [eraseName, setEraseName] = useState("");
+  const [eraseError, setEraseError] = useState("");
   const [mergeFrom, setMergeFrom] = useState("");
   const [form, setForm] = useState({
     name: customer.name || "", phone: customer.phone || "", email: customer.email || "",
@@ -106,10 +109,18 @@ export default function CustomerDetail({ customer, orders, invoices, payments, a
           <button className="btn btn-ghost btn-sm" onClick={() => setEditing(true)}>Edit</button>
           <MoreMenu label="More for this customer" items={[
             isAdmin && { label: "Merge a duplicate into this customer", onClick: () => setMerging(true) },
+            isAdmin && { label: "Download their information", href: `/api/privacy/customers/${customer.id}`, download: true },
+            isAdmin && !customer.erased_at && { label: "Erase personal details…", danger: true, onClick: () => setErasing(true) },
             canDelete && { label: "Delete customer", danger: true, onClick: removeCustomer },
           ]} />
         </div>
       </div>
+
+      {customer.erased_at && (
+        <div className="notice" role="note" style={{ marginBottom: 16 }}>
+          Personal details erased on {fmtDate(customer.erased_at)} at the customer's request. Their sales stay for tax records.
+        </div>
+      )}
 
       <div className="grid grid-4 stagger" style={{ marginBottom: 16 }}>
         <Tilt className="card stat">
@@ -279,6 +290,41 @@ export default function CustomerDetail({ customer, orders, invoices, payments, a
         </Modal>
       )}
 
+      {erasing && (
+        <Modal title={`Erase ${customer.name}'s personal details?`} onClose={() => { setErasing(false); setEraseName(""); setEraseError(""); }}>
+          <form className="stack" onSubmit={async (e) => {
+            e.preventDefault();
+            setEraseError("");
+            const res = await fetch(`/api/privacy/customers/${customer.id}`, {
+              method: "POST", headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ action: "erase", confirm: eraseName }),
+            });
+            const d = await res.json().catch(() => ({}));
+            if (!res.ok) { setEraseError(d.error || "That didn't work."); return; }
+            toast("Personal details erased");
+            setErasing(false);
+            router.refresh();
+          }}>
+            <p>
+              For a customer who asks the studio to delete their information. Their name, phone, email, address, notes,
+              conversation notes and order photos are removed for good, and they won't be contacted again.
+            </p>
+            <p className="muted">
+              Their orders, invoices and payments stay, with amounts and dates but no name, because business records have to
+              be kept for six years for tax. Download their information first if they also asked for a copy.
+            </p>
+            <label className="field">
+              <span>Type <strong>{customer.name}</strong> to confirm</span>
+              <input value={eraseName} onChange={(e) => setEraseName(e.target.value)} autoComplete="off" autoFocus />
+            </label>
+            {eraseError && <div className="error-text" role="alert">{eraseError}</div>}
+            <div className="modal-actions">
+              <button type="button" className="btn btn-ghost" onClick={() => setErasing(false)}>Keep their details</button>
+              <button className="btn btn-bad" disabled={eraseName.trim().toLowerCase() !== customer.name.trim().toLowerCase()}>Erase for good</button>
+            </div>
+          </form>
+        </Modal>
+      )}
       {merging && (
         <Modal title="Merge a duplicate into this customer" onClose={() => setMerging(false)}>
           <form className="stack" onSubmit={doMerge}>

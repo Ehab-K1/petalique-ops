@@ -7,6 +7,7 @@ import { resolvePeriod } from "@/lib/periods";
 import { teamReport } from "@/lib/studio-reports";
 import { timeAgo, stamp, deviceLabel } from "@/lib/when";
 import { shortDate } from "@/lib/dates";
+import { getSecurity, requires2fa } from "@/lib/security/policy.js";
 
 export const dynamic = "force-dynamic";
 
@@ -16,8 +17,9 @@ export default async function TeamPage() {
   const sql = await db();
   const P = resolvePeriod({ range: "month" });
 
-  const [people, month, events, week] = await Promise.all([
+  const [people, month, events, week, policy] = await Promise.all([
     sql`SELECT u.id, u.email, u.name, u.role, COALESCE(u.active, true) AS active,
+          (u.totp_enabled_at IS NOT NULL) AS has2fa, u.must_change_password,
           COALESCE(u.commission_pct, 0)::float8 AS commission_pct, u.last_login_at, u.created_at,
           (SELECT COUNT(*)::int FROM orders o WHERE o.assigned_user_id = u.id AND o.deleted_at IS NULL
              AND o.status NOT IN ('delivered','picked_up','cancelled')) AS open_orders,
@@ -35,6 +37,7 @@ export default async function TeamPage() {
           COUNT(*) FILTER (WHERE NOT ok)::int AS failed,
           COUNT(DISTINCT user_id) FILTER (WHERE ok)::int AS people
         FROM auth_events WHERE created_at > now() - interval '7 days'`,
+    getSecurity(sql),
   ]);
 
   const stats = Object.fromEntries(month.people.map((p) => [p.id, p]));
@@ -53,6 +56,9 @@ export default async function TeamPage() {
       device: deviceLabel(u.last_ua),
       joined: shortDate(u.created_at),
       openOrders: u.open_orders,
+      has2fa: !!u.has2fa,
+      needs2fa: requires2fa(u.role, policy),
+      tempPassword: !!u.must_change_password,
       failed7: u.failed_7d,
       sales: s.sales || 0,
       orders: s.orders || 0,
@@ -71,6 +77,7 @@ export default async function TeamPage() {
     reason: e.reason || "",
     device: deviceLabel(e.user_agent),
     changing: e.reason === "wrong current password",
+    code: e.reason === "wrong code",
     ip: e.ip || "",
     when: timeAgo(e.created_at, now),
     whenFull: stamp(e.created_at),

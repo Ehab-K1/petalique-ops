@@ -1,73 +1,64 @@
 import { NextResponse } from "next/server";
-import bcrypt from "bcryptjs";
 import { db } from "@/lib/db";
-import { makeSessionValue, SESSION_COOKIE } from "@/lib/auth";
+import { SESSION_COOKIE } from "@/lib/auth";
+import { clientInfo } from "@/lib/security/crypto.js";
+import { verifyPassword, needsRehash, hashPassword, isStartingPassword } from "@/lib/security/passwords.js";
+import { getSecurity } from "@/lib/security/policy.js";
+import { loadUser, recordAttempt, throttled, nextStepResponse, finishSignIn } from "@/lib/security/login-flow.js";
+import { logActivity } from "@/lib/activity";
 
-const WINDOW_MIN = 15;
-const MAX_FAILS = 8;
+const MISMATCH = "That email and password don't match. Check both and try again.";
 
-function clientInfo(request) {
-  const ip = (request.headers.get("x-forwarded-for") || "").split(",")[0].trim() || request.headers.get("x-real-ip") || "";
-  const ua = (request.headers.get("user-agent") || "").slice(0, 300);
-  return { ip: ip.slice(0, 64), ua };
-}
-
-async function record(sql, { userId = null, email, ok, reason, ip, ua }) {
-  try {
-    await sql`INSERT INTO auth_events (user_id, email, ok, reason, ip, user_agent)
-      VALUES (${userId}, ${email}, ${ok}, ${reason}, ${ip}, ${ua})`;
-  } catch { /* sign-in must never fail because the log couldn't be written */ }
-}
-
+/* Step 1 of signing in: email and password. Later steps go to /api/auth/login/step. */
 export async function POST(request) {
   try {
-    const { email: rawEmail, password } = await request.json();
-    if (!rawEmail || !password) {
-      return NextResponse.json({ error: "Enter your email and password." }, { status: 400 });
-    }
-    const email = String(rawEmail).toLowerCase().trim();
+    const b = await request.json().catch(() => ({}));
+    const email = String(b.email || "").toLowerCase().trim().slice(0, 200);
+    const password = String(b.password || "");
+    if (!email || !password) return NextResponse.json({ error: "Enter your email and password." }, { status: 400 });
+    if (password.length > 256) return NextResponse.json({ error: MISMATCH }, { status: 401 });
     const { ip, ua } = clientInfo(request);
     const sql = await db();
 
-    // slow down password guessing: too many misses for one email locks it for a while
-    let fails = 0;
-    try {
-      const r = await sql`SELECT COUNT(*)::int AS n FROM auth_events
-        WHERE email = ${email} AND ok = false AND created_at > now() - make_interval(mins => ${WINDOW_MIN})`;
-      fails = r[0]?.n || 0;
-    } catch { /* table not there yet */ }
-    if (fails >= MAX_FAILS) {
-      await record(sql, { email, ok: false, reason: "locked", ip, ua });
-      return NextResponse.json({ error: `Too many attempts for this email. Wait ${WINDOW_MIN} minutes, then try again.` }, { status: 429 });
+    const limited = await throttled(sql, { email, ip });
+    if (limited) {
+      await recordAttempt(sql, { email, ok: false, reason: "throttled", ip, ua });
+      return NextResponse.json({ error: limited }, { status: 429 });
     }
 
-    let rows;
-    try {
-      rows = await sql`SELECT id, password_hash, active, session_epoch FROM users WHERE email = ${email}`;
-    } catch (err) {
-      if (err?.code !== "42703") throw err;
-      rows = await sql`SELECT id, password_hash FROM users WHERE email = ${email}`;
+    let user = await loadUser(sql, { email });
+    // same work whether or not the email exists, so timing doesn't reveal who's on the team
+    const ok = await verifyPassword(password, user?.password_hash);
+    if (!ok) {
+      await recordAttempt(sql, { userId: user?.id || null, email, ok: false, reason: "wrong password", ip, ua });
+      return NextResponse.json({ error: MISMATCH }, { status: 401 });
     }
-    const user = rows[0];
-    if (!user || !(await bcrypt.compare(password, user.password_hash))) {
-      await record(sql, { userId: user?.id || null, email, ok: false, reason: "wrong password", ip, ua });
-      return NextResponse.json({ error: "That email and password don't match. Check both and try again." }, { status: 401 });
-    }
-    if (user.active === false) {
-      await record(sql, { userId: user.id, email, ok: false, reason: "deactivated", ip, ua });
+    if (!user.active) {
+      await recordAttempt(sql, { userId: user.id, email, ok: false, reason: "deactivated", ip, ua });
       return NextResponse.json({ error: "This account has been turned off. Ask the studio owner to turn it back on." }, { status: 403 });
     }
-    await record(sql, { userId: user.id, email, ok: true, reason: "", ip, ua });
-    try { await sql`UPDATE users SET last_login_at = now() WHERE id = ${user.id}`; } catch { /* pre-v5 */ }
+    // older, cheaper hashes are upgraded while we have the password in hand
+    if (needsRehash(user.password_hash)) {
+      const fresh = await hashPassword(password);
+      await sql`UPDATE users SET password_hash = ${fresh} WHERE id = ${user.id}`;
+      user = { ...user, password_hash: fresh };
+    }
+    // break-glass: the owner lost their phone and recovery codes and set RESET_2FA_FOR in Vercel
+    const reset = String(process.env.RESET_2FA_FOR || "").toLowerCase().trim();
+    if (reset && reset === email && user.totp_enabled_at) {
+      await sql`UPDATE users SET totp_secret = NULL, totp_enabled_at = NULL, totp_last_step = 0, recovery_codes = '[]'::jsonb WHERE id = ${user.id}`;
+      await logActivity(sql, { id: user.id, name: user.name }, "updated", "user", user.id, "had two-step sign-in reset with RESET_2FA_FOR");
+      user = { ...user, totp_secret: null, totp_enabled_at: null };
+    }
 
+    const policy = await getSecurity(sql);
+    const remember = policy.allowRemember && b.remember === true;
+    const next = await nextStepResponse(user, policy, { st: isStartingPassword(password) ? 1 : 0, r: remember ? 1 : 0, done: [] });
+    if (next) return NextResponse.json(next);
+
+    const session = await finishSignIn(sql, user, { remember, ip, ua });
     const res = NextResponse.json({ ok: true });
-    res.cookies.set(SESSION_COOKIE, makeSessionValue(user.id, 30, Number(user.session_epoch) || 0), {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      path: "/",
-      maxAge: 30 * 86400,
-    });
+    res.cookies.set(SESSION_COOKIE, session.value, session.options);
     return res;
   } catch (err) {
     console.error("login error", err);

@@ -5,7 +5,7 @@ export const dynamic = "force-dynamic";
 
 export async function generateMetadata() {
   const business = await getBusiness();
-  return { title: `${business.name} — Order Request` };
+  return { title: `${business.name} — Order Request`, robots: { index: true, follow: true } };
 }
 
 /* Public page — the product list comes straight from Settings → Product catalog. */

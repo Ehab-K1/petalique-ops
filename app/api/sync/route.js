@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
-import { cookies } from "next/headers";
 import { db } from "@/lib/db";
-import { parseSessionValue, SESSION_COOKIE } from "@/lib/auth";
+import { hasSessionCookie } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -13,8 +12,7 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   // Signature check only (no users lookup): this runs every few seconds per open
   // tab, so it costs exactly one tiny query. It only reveals change counters.
-  const store = await cookies();
-  if (!parseSessionValue(store.get(SESSION_COOKIE)?.value)) {
+  if (!(await hasSessionCookie())) {
     return NextResponse.json({ error: "Not signed in." }, { status: 401 });
   }
   const sql = await db();

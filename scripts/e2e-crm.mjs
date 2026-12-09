@@ -3,40 +3,27 @@
  * (local: see scripts/neon-local.mjs). Exercises the flows where a bug would
  * cost money or trust: duplicates, double-clicks, conversions, permissions.
  *
- *   BASE=http://localhost:3000 ADMIN_EMAIL=... ADMIN_PASSWORD=... node scripts/e2e-crm.mjs
+ *   BASE=http://localhost:3000 ADMIN_EMAIL=... ADMIN_PASSWORD=... ADMIN_TOTP=... node scripts/e2e-crm.mjs
  *
  * Creates its own uniquely-named test records. Never point it at production.
  */
 import assert from "node:assert/strict";
+import { BASE, refuseProduction, session, owner } from "./e2e-helpers.mjs";
 
-const BASE = process.env.BASE || "http://localhost:3000";
-if (/vercel\.app|petalique/i.test(BASE) && !process.env.I_KNOW_THIS_IS_NOT_PROD) {
-  console.error("Refusing to run against what looks like production. Set BASE to a local or staging server.");
-  process.exit(1);
-}
+refuseProduction();
 const tag = Date.now().toString(36);
 // unique 7-digit phone numbers per run, so duplicate detection doesn't (correctly) flag a re-run
 const phone = () => `905-${String(200 + Math.floor(Math.random() * 700))}-${String(Math.floor(Math.random() * 10000)).padStart(4, "0")}`;
 let passed = 0;
+void BASE;
 
-async function session(email, password) {
-  const res = await fetch(`${BASE}/api/auth/login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, password }) });
-  assert.equal(res.status, 200, `login ${email}`);
-  const cookie = res.headers.get("set-cookie").split(";")[0];
-  return async (method, path, body) => {
-    const r = await fetch(`${BASE}${path}`, { method, headers: { "content-type": "application/json", cookie }, body: body ? JSON.stringify(body) : undefined });
-    const text = await r.text();
-    let data; try { data = JSON.parse(text); } catch { data = text; }
-    return { status: r.status, data };
-  };
-}
 async function check(name, fn) {
   await fn();
   passed++;
   console.log(`ok  ${name}`);
 }
 
-const admin = await session(process.env.ADMIN_EMAIL || "owner@petalique.com", process.env.ADMIN_PASSWORD || "PetaliqueAdmin1!");
+const admin = await owner();
 
 let acct, b2c, opp;
 await check("B2B prospect is created with a deal and a first task", async () => {
@@ -114,9 +101,9 @@ await check("cadence can't be started twice on one deal", async () => {
 
 await check("staff permissions are enforced on the server", async () => {
   const email = `staff-${tag}@example.com`;
-  const mk = await admin("POST", "/api/users", { name: `Staff ${tag}`, email, password: "StaffPass123!", role: "staff" });
+  const mk = await admin("POST", "/api/users", { name: `Staff ${tag}`, email, password: `temporary-${tag}-start-word`, role: "staff" });
   assert.equal(mk.status, 200, JSON.stringify(mk.data));
-  const staff = await session(email, "StaffPass123!");
+  const staff = await session(email, `temporary-${tag}-start-word`, { newPassword: `staff ${tag} chooses a garden phrase` });
   // the admin's deal is not theirs
   const edit = await staff("PATCH", "/api/crm/opportunities", { id: acct.opportunity_id, edit: true, title: "hijack" });
   assert.equal(edit.status, 403);

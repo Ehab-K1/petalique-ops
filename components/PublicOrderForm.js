@@ -251,6 +251,10 @@ export default function PublicOrderForm({ products, addons, business }) {
               <p className="muted" style={{ textAlign: "center", fontSize: 12 }}>
                 No payment now — we confirm price and availability first.
               </p>
+              <p className="order-privacy">
+                We use these details to prepare, deliver and invoice your order, and to reach you about it.
+                {" "}<a href="/privacy" target="_blank" rel="noreferrer">How we handle your information</a>
+              </p>
             </form>
           </div>
         )}

@@ -19,23 +19,26 @@ const roleWord = (r) => (ROLES.find(([k]) => k === r) || [])[1] || r;
 const REASONS = {
   "wrong password": "Wrong password",
   "wrong current password": "Wrong password",
+  "wrong code": "Wrong two-step code",
+  throttled: "Blocked: too many tries",
   locked: "Locked out",
   deactivated: "Access off",
 };
 const SHOW = 12;
 
-/* 12 readable characters in three groups — no 0/O or 1/l to misread */
+/* 16 readable characters in four groups (19 with dashes) — no 0/O or 1/l to misread.
+   It's temporary: the person chooses their own at first sign-in. */
 function makePassword() {
   const abc = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  const bytes = new Uint32Array(12);
+  const bytes = new Uint32Array(16);
   crypto.getRandomValues(bytes);
-  const c = Array.from(bytes, (n) => abc[n % abc.length]);
-  return `${c.slice(0, 4).join("")}-${c.slice(4, 8).join("")}-${c.slice(8).join("")}`;
+  const c = Array.from(bytes, (n) => abc[n % abc.length]).join("");
+  return `${c.slice(0, 4)}-${c.slice(4, 8)}-${c.slice(8, 12)}-${c.slice(12)}`;
 }
 
 function shareText(email, password) {
   const origin = typeof window !== "undefined" ? window.location.origin : "";
-  return `Sign in at ${origin}/login\nEmail: ${email}\nPassword: ${password}\n\nChange the password after your first sign-in (your name, bottom left → Change my password).`;
+  return `Sign in at ${origin}/login\nEmail: ${email}\nTemporary password: ${password}\n\nYou'll choose your own password when you first sign in.`;
 }
 
 export default function TeamClient({ people, signIns, summary, me }) {
@@ -45,6 +48,7 @@ export default function TeamClient({ people, signIns, summary, me }) {
   const [pwFor, setPwFor] = useState(null);
   const [removing, setRemoving] = useState(null);
   const [everyone, setEveryone] = useState(false);
+  const [resetFor, setResetFor] = useState(null);
   const [filter, setFilter] = useState("all");
   const [all, setAll] = useState(false);
 
@@ -157,6 +161,12 @@ export default function TeamClient({ people, signIns, summary, me }) {
                         : p.lastSeen
                           ? <span className="status st-active"><i />Active</span>
                           : <span className="status st-pending"><i />Not signed in yet</span>}
+                      {p.active && (
+                        <div className={"sub" + (!p.has2fa && p.needs2fa ? " warn-text" : "")}>
+                          {p.has2fa ? "Two-step on" : p.needs2fa ? "Two-step needed at next sign-in" : "No two-step"}
+                        </div>
+                      )}
+                      {p.active && p.tempPassword && <div className="sub">On a temporary password</div>}
                       {p.failed7 > 0 && <div className="sub warn-text">{p.failed7} failed attempt{p.failed7 === 1 ? "" : "s"} this week</div>}
                     </td>
                     <td>
@@ -181,7 +191,8 @@ export default function TeamClient({ people, signIns, summary, me }) {
                     <td className="num">
                       <MoreMenu label={`More for ${p.name}`} items={[
                         { label: "Edit name, role and commission", onClick: () => setEditing(p) },
-                        { label: self ? "Change my password" : "Set a new password", onClick: () => setPwFor(p) },
+                        self ? { label: "Change my password", href: "/account" } : { label: "Set a temporary password", onClick: () => setPwFor(p) },
+                        !self && p.has2fa && { label: "Reset two-step sign-in", onClick: () => setResetFor(p) },
                         { label: self ? "Sign out my other devices" : "Sign out everywhere", onClick: () => api("PATCH", { id: p.id, signOut: true }, self ? "Your other devices are signed out" : `${p.name} is signed out everywhere`) },
                         !self && (p.active
                           ? { label: "Turn access off", onClick: () => api("PATCH", { id: p.id, active: false }, `${p.name} can't sign in any more`) }
@@ -254,7 +265,7 @@ export default function TeamClient({ people, signIns, summary, me }) {
 
       {adding && <AddPerson onClose={() => setAdding(false)} onAdded={() => router.refresh()} />}
       {editing && <EditPerson person={editing} self={editing.id === me} onClose={() => setEditing(null)} api={api} />}
-      {pwFor && <NewPassword person={pwFor} self={pwFor.id === me} onClose={() => setPwFor(null)} api={api} />}
+      {pwFor && <NewPassword person={pwFor} onClose={() => setPwFor(null)} api={api} />}
       {removing && (
         <Modal title={`Remove ${removing.name}?`} onClose={() => setRemoving(null)}>
           <div className="stack">
@@ -274,6 +285,23 @@ export default function TeamClient({ people, signIns, summary, me }) {
                 const r = await api("DELETE", { id: removing.id }, `${removing.name} removed from the team`);
                 if (r.ok) setRemoving(null);
               }}>Remove</button>
+            </div>
+          </div>
+        </Modal>
+      )}
+      {resetFor && (
+        <Modal title={`Reset ${resetFor.name}'s two-step sign-in?`} onClose={() => setResetFor(null)}>
+          <div className="stack">
+            <p>
+              Use this when they've lost their phone and their recovery codes. They're signed out everywhere and set
+              two-step sign-in up again at their next sign-in{resetFor.needs2fa ? "" : ", if they choose to"}.
+            </p>
+            <div className="modal-actions">
+              <button className="btn btn-ghost" onClick={() => setResetFor(null)}>Cancel</button>
+              <button className="btn btn-bad" onClick={async () => {
+                const r = await api("PATCH", { id: resetFor.id, reset2fa: true }, `${resetFor.name}'s two-step sign-in is reset`);
+                if (r.ok) setResetFor(null);
+              }}>Reset it</button>
             </div>
           </div>
         </Modal>
@@ -343,7 +371,7 @@ function AddPerson({ onClose, onAdded }) {
     return (
       <Modal title={`${made.name.split(" ")[0]} is on the team`} onClose={close}>
         <div className="stack">
-          <p>Send these sign-in details privately, by text or in person. The password isn't shown again.</p>
+          <p>Send these sign-in details privately, by text or in person. The temporary password isn't shown again.</p>
           <pre className="share-creds">{shareText(made.email, made.password)}</pre>
           <div className="modal-actions">
             <CopyButton text={shareText(made.email, made.password)} label="Copy sign-in details" toastText="Sign-in details copied" />
@@ -373,11 +401,12 @@ function AddPerson({ onClose, onAdded }) {
         </div>
         <div className="form-grid-2">
           <label className="field">
-            <span>Starting password</span>
+            <span>Temporary password</span>
             <div className="input-with-action">
-              <input value={f.password} minLength={8} onChange={(e) => setF({ ...f, password: e.target.value })} required />
+              <input value={f.password} minLength={15} maxLength={128} onChange={(e) => setF({ ...f, password: e.target.value })} required autoComplete="off" />
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => setF({ ...f, password: makePassword() })}>New one</button>
             </div>
+            <span className="field-hint">They choose their own at their first sign-in.</span>
           </label>
           <label className="field">
             <span>Commission on delivered sales, %</span>
@@ -435,29 +464,14 @@ function EditPerson({ person, self, onClose, api }) {
   );
 }
 
-function NewPassword({ person, self, onClose, api }) {
-  const [pw, setPw] = useState(() => (self ? "" : makePassword()));
-  const [current, setCurrent] = useState("");
+function NewPassword({ person, onClose, api }) {
+  const [pw, setPw] = useState(makePassword);
   const [done, setDone] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
 
   async function submit(e) {
     e.preventDefault();
-    setError("");
     setBusy(true);
-    if (self) {
-      // your own password goes through the account route, which checks the current one
-      const res = await fetch("/api/auth/account", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "password", current, next: pw }),
-      });
-      const d = await res.json().catch(() => ({}));
-      setBusy(false);
-      if (res.ok) { toast("Password changed. Your other devices are signed out."); onClose(); }
-      else setError(d.error || "That didn't save. Try again.");
-      return;
-    }
     const r = await api("PATCH", { id: person.id, password: pw });
     setBusy(false);
     if (r.ok) setDone(true);
@@ -465,9 +479,9 @@ function NewPassword({ person, self, onClose, api }) {
 
   if (done) {
     return (
-      <Modal title={`New password for ${person.name}`} onClose={onClose}>
+      <Modal title={`Temporary password for ${person.name}`} onClose={onClose}>
         <div className="stack">
-          <p>{person.name.split(" ")[0]} is signed out everywhere. Send the new details privately.</p>
+          <p>{person.name.split(" ")[0]} is signed out everywhere and will choose their own password at the next sign-in. Send these details privately.</p>
           <pre className="share-creds">{shareText(person.email, pw)}</pre>
           <div className="modal-actions">
             <CopyButton text={shareText(person.email, pw)} label="Copy sign-in details" toastText="Sign-in details copied" />
@@ -479,26 +493,18 @@ function NewPassword({ person, self, onClose, api }) {
   }
 
   return (
-    <Modal title={self ? "Change my password" : `Set a new password for ${person.name}`} onClose={onClose}>
+    <Modal title={`Set a temporary password for ${person.name}`} onClose={onClose}>
       <form className="stack" onSubmit={submit}>
-        {self && (
-          <label className="field">
-            <span>Current password</span>
-            <input type="password" value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" required autoFocus />
-          </label>
-        )}
         <label className="field">
-          <span>New password, at least 8 characters</span>
+          <span>Temporary password</span>
           <div className="input-with-action">
-            <input value={pw} minLength={8} onChange={(e) => setPw(e.target.value)} required autoFocus={!self}
-              autoComplete="new-password" />
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPw(makePassword())}>Suggest one</button>
+            <input value={pw} minLength={15} maxLength={128} onChange={(e) => setPw(e.target.value)} required autoFocus autoComplete="off" />
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPw(makePassword())}>New one</button>
           </div>
           <span className="field-hint">
-            {self ? "Your other devices are signed out; this one stays signed in." : "They're signed out on every device until they use the new one."}
+            They're signed out on every device, and choose their own password the next time they sign in.
           </span>
         </label>
-        {error && <div className="error-text" role="alert">{error}</div>}
         <div className="modal-actions">
           <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
           <button className="btn" type="submit" disabled={busy}>{busy ? "Saving…" : "Set password"}</button>

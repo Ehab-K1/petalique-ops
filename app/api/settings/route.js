@@ -3,6 +3,9 @@ import { db, getBusiness, DEFAULT_BUSINESS } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
 import { logActivity } from "@/lib/activity";
 import { APP_PERMS, DEFAULT_APP_PERMS, getAppPerms, mergePerms } from "@/lib/app-perms";
+import { getSecurity, mergeSecurity } from "@/lib/security/policy.js";
+import { getPrivacy, mergePrivacy } from "@/lib/privacy";
+import { todayISO } from "@/lib/dates";
 
 const NUMERIC = new Set(["tax_rate", "deposit_pct", "payment_terms_days", "quote_valid_days"]);
 const LIMITS = { tax_rate: [0, 30], deposit_pct: [0, 100], payment_terms_days: [0, 365], quote_valid_days: [0, 365] };
@@ -74,6 +77,34 @@ export async function POST(request) {
         b.permissions === "defaults" ? `reset roles & permissions to the defaults (${words.length} change${words.length === 1 ? "" : "s"})` : words.join("; "));
     }
     return NextResponse.json({ ok: true, permissions: next });
+  }
+
+  // Security: { security: { require2fa, allowRemember } }
+  if (b.security) {
+    const current = await getSecurity(sql);
+    const next = mergeSecurity({ ...current, ...b.security });
+    await sql`INSERT INTO settings (key, value, updated_at) VALUES ('security', ${JSON.stringify(next)}, now())
+      ON CONFLICT (key) DO UPDATE SET value = ${JSON.stringify(next)}, updated_at = now()`;
+    const words = [];
+    const WHO = { none: "nobody", admins: "admins", managers: "admins and managers", everyone: "everyone" };
+    if (current.require2fa !== next.require2fa) words.push(`now requires two-step sign-in for ${WHO[next.require2fa]}`);
+    if (current.allowRemember !== next.allowRemember) words.push(next.allowRemember ? "allowed “Keep me signed in”" : "turned off “Keep me signed in”");
+    if (words.length) await logActivity(sql, user, "updated", "settings", null, `sign-in rules: ${words.join("; ")}`);
+    return NextResponse.json({ ok: true, security: next });
+  }
+
+  // Privacy details for the public notice: { privacy: { contactName, contactEmail, storage } }
+  if (b.privacy) {
+    const email = String(b.privacy.contactEmail || "").trim();
+    if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+      return NextResponse.json({ error: "That email address doesn't look right." }, { status: 400 });
+    }
+    const current = await getPrivacy(sql);
+    const next = mergePrivacy({ ...current, ...b.privacy, updatedOn: todayISO() });
+    await sql`INSERT INTO settings (key, value, updated_at) VALUES ('privacy', ${JSON.stringify(next)}, now())
+      ON CONFLICT (key) DO UPDATE SET value = ${JSON.stringify(next)}, updated_at = now()`;
+    await logActivity(sql, user, "updated", "settings", null, "updated the privacy notice details");
+    return NextResponse.json({ ok: true, privacy: next });
   }
 
   return NextResponse.json({ ok: true });

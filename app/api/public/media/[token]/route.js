@@ -17,7 +17,11 @@ export async function GET(request, ctx) {
   return new Response(Buffer.from(m.data, "base64"), {
     headers: {
       "Content-Type": m.mime,
-      "Cache-Control": "public, max-age=86400",
+      // kept out of shared caches, so a deleted photo stops being served straight away
+      "Cache-Control": "private, max-age=3600",
+      "Content-Disposition": "inline",
+      "Content-Security-Policy": "default-src 'none'; sandbox",
+      "X-Robots-Tag": "noindex, nofollow",
       "X-Content-Type-Options": "nosniff",
     },
   });

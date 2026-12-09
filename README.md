@@ -1,8 +1,18 @@
-# Petalique Ops — Studio OS (v5)
+# Petalique Ops — Studio OS (v6)
 
 The operations system for Petalique Flora: a connected CRM, order pipeline, invoicing,
 payments ledger, inventory, reporting, and a public order form — in one Next.js app.
 Runs on free tiers: **Vercel** (hosting) + **Neon** (Postgres).
+
+## Security and privacy (v6)
+
+Sign-in follows NIST SP 800-63B-4: long passwords checked against known breaches,
+two-step codes from an authenticator app (required for admins by default), server-side
+sessions that can be ended from anywhere, and lock-outs for repeated guesses. Every
+page carries a nonce-based Content Security Policy, and API changes from other sites
+are refused. For PIPEDA: a public privacy notice at `/privacy`, customer data export
+and erasure, a privacy-incident record, and automatic clean-up of old sign-in records.
+Details, the reasoning, and what to do when someone is locked out: **[SECURITY.md](SECURITY.md)**.
 
 ## Look and feel (v4.1) — and white-labelling
 
@@ -156,7 +166,7 @@ invoices and payments (nothing is entered twice).
 - Next.js 15 App Router (JavaScript, no CSS framework — single `globals.css` design system)
 - Neon Postgres via `@neondatabase/serverless`; schema migrates itself in `lib/db.js`
   (`ensureSchema` — all changes are additive, existing data is preserved)
-- Cookie-session auth (admin/staff), bcryptjs
+- Server-side sessions, bcryptjs, TOTP two-step sign-in (`lib/security/`), `qrcode` for setup
 - Zero other runtime dependencies; charts are hand-rolled SVG
 
 ## Key files
@@ -166,7 +176,9 @@ invoices and payments (nothing is entered twice).
 | Schema + migrations + backfill | `lib/db.js` |
 | Customer matching + status sync | `lib/sync.js` |
 | Audit log | `lib/activity.js` (writes), `lib/audit.js` + `app/audit/` (the log page and download) |
-| Team, sign-ins, your account | `app/team/`, `components/admin/TeamClient.js`, `app/api/users/`, `app/api/auth/account/`, `components/AccountMenu.js` |
+| Team, sign-ins, your account | `app/team/`, `components/admin/TeamClient.js`, `app/api/users/`, `app/account/`, `components/AccountClient.js`, `app/api/auth/account/` |
+| Sign-in security | `lib/security/` (passwords, two-step, sessions, tickets, rate limits), `app/api/auth/login/`, `components/LoginForm.js`, `middleware.js` (CSP, cross-site check), `next.config.js` (headers), `lib/v6-schema.js` |
+| Privacy | `app/privacy/`, `lib/privacy.js`, `app/api/privacy/`, `components/admin/PrivacySettings.js`, retention in `lib/housekeeping.js` |
 | Permissions | `lib/app-perms.js` (studio), `lib/permissions.js` (Sales CRM) |
 | Backups, system checks | `lib/backup.js`, `lib/zip.js`, `app/api/admin/backup/`, `lib/health.js`, `app/api/admin/upkeep/` |
 | App shell (sidebar, search, bell) | `components/Nav.js`, `CommandPalette.js`, `NotificationBell.js` |
@@ -185,9 +197,11 @@ ADMIN_EMAIL=owner@petalique.com    # first-boot admin (only used on empty DB)
 ADMIN_PASSWORD=<something strong>
 CRON_SECRET=<long random string>   # locks the daily upkeep endpoint to Vercel's scheduler
 ANTHROPIC_API_KEY=...              # optional: read business cards from a photo
+# RESET_2FA_FOR=you@example.com    # emergency only: see "Locked out" in SECURITY.md
 ```
 
-Settings → System shows which of these are in place.
+Settings → System shows which of these are in place. `SESSION_SECRET` must be at least
+32 random characters; changing it signs everyone out and resets two-step keys (see SECURITY.md).
 
 ## Deploy
 

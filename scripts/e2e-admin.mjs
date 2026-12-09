@@ -2,44 +2,16 @@
  * End-to-end checks for Team, Roles & permissions, the audit log and backups,
  * against a running server + database (local: see scripts/neon-local.mjs).
  *
- *   BASE=http://localhost:3000 ADMIN_EMAIL=... ADMIN_PASSWORD=... node scripts/e2e-admin.mjs
+ *   BASE=http://localhost:3000 ADMIN_EMAIL=... ADMIN_PASSWORD=... ADMIN_TOTP=... node scripts/e2e-admin.mjs
  *
  * Creates its own uniquely-named people and records. Never point it at production.
  */
 import assert from "node:assert/strict";
+import { refuseProduction, signIn, session, owner } from "./e2e-helpers.mjs";
 
-const BASE = process.env.BASE || "http://localhost:3000";
-if (/vercel\.app|petalique/i.test(BASE) && !process.env.I_KNOW_THIS_IS_NOT_PROD) {
-  console.error("Refusing to run against what looks like production. Set BASE to a local or staging server.");
-  process.exit(1);
-}
+refuseProduction();
 const tag = Date.now().toString(36);
 let passed = 0;
-
-async function login(email, password) {
-  return fetch(`${BASE}/api/auth/login`, {
-    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, password }),
-  });
-}
-
-/* a signed-in client that keeps the newest cookie the server hands back */
-async function session(email, password) {
-  const res = await login(email, password);
-  assert.equal(res.status, 200, `login ${email}`);
-  let cookie = res.headers.get("set-cookie").split(";")[0];
-  const call = async (method, path, body, raw = false) => {
-    const r = await fetch(`${BASE}${path}`, {
-      method, headers: { "content-type": "application/json", cookie }, body: body ? JSON.stringify(body) : undefined,
-    });
-    const fresh = r.headers.get("set-cookie");
-    if (fresh && fresh.startsWith("pf_session=")) cookie = fresh.split(";")[0];
-    if (raw) return { status: r.status, headers: r.headers, buf: Buffer.from(await r.arrayBuffer()) };
-    const text = await r.text();
-    let data; try { data = JSON.parse(text); } catch { data = text; }
-    return { status: r.status, data };
-  };
-  return call;
-}
 
 async function check(name, fn) {
   await fn();
@@ -47,19 +19,26 @@ async function check(name, fn) {
   console.log(`ok  ${name}`);
 }
 
-const admin = await session(process.env.ADMIN_EMAIL || "owner@petalique.com", process.env.ADMIN_PASSWORD || "PetaliqueAdmin1!");
+const admin = await owner();
+const TEMP = `temporary ${tag} starting words`;
+const CHOSEN = `${tag} likes ranunculus in april`;
 
 const email = `team-${tag}@example.com`;
 let staffId;
 let staff;
 
-await check("adding a person returns them, and they can sign in", async () => {
-  const r = await admin("POST", "/api/users", { name: `Team ${tag}`, email, password: "StaffPass123!", role: "staff", commission_pct: 5 });
+await check("a new person signs in with a temporary password and must choose their own", async () => {
+  const r = await admin("POST", "/api/users", { name: `Team ${tag}`, email, password: TEMP, role: "staff", commission_pct: 5 });
   assert.equal(r.status, 200, JSON.stringify(r.data));
   staffId = r.data.id;
-  staff = await session(email, "StaffPass123!");
-  const dup = await admin("POST", "/api/users", { name: "Again", email, password: "StaffPass123!" });
+  const first = await signIn(email, TEMP);
+  assert.equal(first.data.step, "password", "asked to choose a password first");
+  assert.equal(first.cookie, null, "no session until they do");
+  staff = await session(email, TEMP, { newPassword: CHOSEN });
+  const dup = await admin("POST", "/api/users", { name: "Again", email, password: TEMP });
   assert.equal(dup.status, 409);
+  const weak = await admin("POST", "/api/users", { name: `Weak ${tag}`, email: `weak-${tag}@example.com`, password: "Summer2026!" });
+  assert.equal(weak.status, 400, "short or common temporary passwords are refused");
 });
 
 await check("switching off “Delete records” for staff blocks deletes on the server", async () => {
@@ -89,32 +68,34 @@ await check("the audit log and its download stay closed to staff by default", as
 });
 
 await check("your own password: a wrong current one is refused, the right one keeps this device signed in", async () => {
-  const wrong = await staff("POST", "/api/auth/account", { action: "password", current: "nope", next: "NewStaffPass1!" });
+  const wrong = await staff("POST", "/api/auth/account", { action: "password", current: "nope", next: `${tag} second garden phrase here` });
   assert.equal(wrong.status, 400);
-  const ok = await staff("POST", "/api/auth/account", { action: "password", current: "StaffPass123!", next: "NewStaffPass1!" });
+  const short = await staff("POST", "/api/auth/account", { action: "password", current: CHOSEN, next: "tooshort" });
+  assert.equal(short.status, 400, "the length rule applies");
+  const ok = await staff("POST", "/api/auth/account", { action: "password", current: CHOSEN, next: `${tag} second garden phrase here` });
   assert.equal(ok.status, 200, JSON.stringify(ok.data));
   const still = await staff("GET", "/api/settings");
-  assert.equal(still.status, 200, "this device stays signed in with the refreshed cookie");
-  const old = await login(email, "StaffPass123!");
+  assert.equal(still.status, 200, "this device stays signed in");
+  const old = await signIn(email, CHOSEN);
   assert.equal(old.status, 401);
 });
 
-await check("a new password from the owner signs the person out everywhere", async () => {
-  const r = await admin("PATCH", "/api/users", { id: staffId, password: "OwnerSetPass9!" });
-  assert.equal(r.status, 200);
+await check("a temporary password from the owner signs the person out everywhere", async () => {
+  const r = await admin("PATCH", "/api/users", { id: staffId, password: `${TEMP} again` });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
   const gone = await staff("GET", "/api/settings");
   assert.equal(gone.status, 401);
-  staff = await session(email, "OwnerSetPass9!");
+  staff = await session(email, `${TEMP} again`, { newPassword: `${tag} third garden phrase here` });
 });
 
 await check("turning access off ends sessions and blocks sign-in; turning it on lets them back", async () => {
   const off = await admin("PATCH", "/api/users", { id: staffId, active: false });
   assert.equal(off.status, 200);
   assert.equal((await staff("GET", "/api/settings")).status, 401);
-  assert.equal((await login(email, "OwnerSetPass9!")).status, 403);
+  assert.equal((await signIn(email, `${tag} third garden phrase here`)).status, 403);
   const on = await admin("PATCH", "/api/users", { id: staffId, active: true });
   assert.equal(on.status, 200);
-  staff = await session(email, "OwnerSetPass9!");
+  staff = await session(email, `${tag} third garden phrase here`);
 });
 
 await check("the studio can't lose its last admin, and commission stays a percentage", async () => {

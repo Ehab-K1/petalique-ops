@@ -4,6 +4,8 @@ import { logActivity } from "@/lib/activity";
 import { findOrCreateCustomer } from "@/lib/sync";
 import { getCrmSettings } from "@/lib/db";
 import { leadFromWebOrder } from "@/lib/crm";
+import { hit } from "@/lib/security/ratelimit.js";
+import { clientInfo } from "@/lib/security/crypto.js";
 
 // Public endpoint — no login required. This powers the shareable customer order form.
 export async function POST(request) {
@@ -39,6 +41,19 @@ export async function POST(request) {
     }
 
     const sql = await db();
+
+    // a real customer sends one or two requests; a script sends hundreds
+    const { ip } = clientInfo(request);
+    if (ip) {
+      const burst = await hit(sql, `order:${ip}`, 5, 600);
+      const day = await hit(sql, `order-day:${ip}`, 25, 86400);
+      if (!burst.ok || !day.ok) {
+        return NextResponse.json(
+          { error: "We've received several requests from this connection. Please wait a few minutes, or call or email us." },
+          { status: 429 },
+        );
+      }
+    }
 
     // Same submission arriving twice (double-tap, flaky mobile network) → return the first result.
     // (only once the v4 columns exist — the form keeps working on the old schema too)
@@ -125,7 +140,9 @@ export async function POST(request) {
       return NextResponse.json({ ok: true, id: seen?.id, duplicate: true });
     }
     await logActivity(sql, null, "created", "order", rows[0].id,
-      `web form inquiry #${rows[0].id} — ${String(b.customer_name).trim().slice(0, 120)}`);
+      `web form inquiry #${rows[0].id} — ${String(b.customer_name).trim().slice(0, 120)}`,
+      b.marketing_optin === true ? { marketing_consent: "order form checkbox", wording: "order-form-2026-12" } : {});
+
     // The inquiry also becomes a B2C lead + deal in the sales pipeline (linked to
     // this same order, so nothing is entered twice). A CRM hiccup must never
     // lose the customer's order, so it is isolated.

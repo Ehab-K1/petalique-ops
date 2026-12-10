@@ -54,7 +54,8 @@ export default async function PrivacyPage() {
         <section>
           <h2>What we collect</h2>
           <ul>
-            <li><strong>When you order or ask for a quote:</strong> your name, phone, email, the delivery or event address and date, what you'd like, any notes or card message, and how you'd like us to reach you.</li>
+            <li><strong>When you order or ask for a quote:</strong> your name, phone, email, the delivery or event address and date, what you'd like, any notes or card message, and how you'd like us to reach you. When you send flowers to someone, their name, address and phone, so we can deliver them.</li>
+            <li><strong>When you order on our online store:</strong> the store (Shopify) passes us the same order details, including the card message and who it's for. Shopify handles the card payment; we see only the amount and status.</li>
             {payments.signing && (
               <li><strong>When you sign a quote online:</strong> the name you type, the date and time, your internet (IP) address and browser, and a fingerprint of the exact quote and terms you accepted, so we can show what was agreed.</li>
             )}

@@ -136,8 +136,17 @@ export async function POST(request, { params }) {
       WHERE entity = 'invoice' AND entity_id = ANY(${ids.i}::int[]) AND position(${n} in summary) > 0`),
   ] : [];
 
+  // v8: who the flowers were for, what the card said, what the store sent, and their emails
+  const v8 = globalThis.__pfSchemaReady8 ? [
+    sql`UPDATE orders SET recipient_name = '', recipient_phone = '', card_message = '', ext_data = '{}'::jsonb
+      WHERE id = ANY(${ids.o}::int[])`,
+    sql`UPDATE email_outbox SET to_email = '', to_name = '', payload = '{}'::jsonb
+      WHERE customer_id = ${id} OR order_id = ANY(${ids.o}::int[]) OR invoice_id = ANY(${ids.i}::int[])`,
+  ] : [];
+
   await sql.transaction([
     ...v7,
+    ...v8,
     sql`UPDATE customers SET name = ${label}, phone = '', email = '', company = '', notes = '',
         preferred_flowers = '', preferred_colours = '', preferred_channel = '', birthday = '', anniversary = '',
         occasions = '[]'::jsonb, consent_type = 'unsubscribed', consent_date = ${todayISO()}::date, erased_at = now(), updated_at = now()

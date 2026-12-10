@@ -17,6 +17,8 @@ import TrashSettings from "@/components/admin/TrashSettings";
 import SecuritySettings from "@/components/admin/SecuritySettings";
 import PrivacySettings from "@/components/admin/PrivacySettings";
 import PaymentsSettings from "@/components/admin/PaymentsSettings";
+import ShopifySettings from "@/components/admin/ShopifySettings";
+import { getShopify, shopifyConfig } from "@/lib/shopify/sync.js";
 import { getPayments } from "@/lib/payments/config.js";
 import { stripeConfig } from "@/lib/payments/stripe.js";
 import { headers } from "next/headers";
@@ -33,6 +35,7 @@ const TABS = [
   ["security", "Security", "How people sign in: two-step codes, how long sign-ins last, and what's protected automatically."],
   ["privacy", "Privacy", "Your privacy notice, how long information is kept, and the record of any privacy incidents."],
   ["payments", "Payments", "Clients sign quotes and pay deposits and balances by card from their link."],
+  ["store", "Online store", "Orders from your Shopify store land on the board by themselves."],
   ["brand", "Brand", "The sign-in page and the names this copy of the app carries."],
   ["catalog", "Catalog", "Products and add-ons on the public order form."],
   ["data", "Data & backup", "Take everything with you, any time, as spreadsheets."],
@@ -41,6 +44,15 @@ const TABS = [
 ];
 
 const plain = (x) => JSON.parse(JSON.stringify(x));
+
+/* the address other services call back on: APP_URL when set, else the one in the browser */
+async function baseUrl() {
+  if (/^https?:\/\//.test(process.env.APP_URL || "")) return String(process.env.APP_URL).replace(/\/+$/, "");
+  const h = await headers();
+  const host = h.get("x-forwarded-host") || h.get("host") || "";
+  const proto = h.get("x-forwarded-proto") || (host.startsWith("localhost") ? "http" : "https");
+  return `${proto}://${host}`;
+}
 
 export default async function SettingsPage({ searchParams }) {
   const user = await requireUser();
@@ -85,13 +97,10 @@ export default async function SettingsPage({ searchParams }) {
   } else if (tab === "payments") {
     const settings = await getPayments(sql);
     const cfg = stripeConfig();
-    const h = await headers();
-    const host = h.get("x-forwarded-host") || h.get("host") || "";
-    const proto = h.get("x-forwarded-proto") || (host.startsWith("localhost") ? "http" : "https");
-    const base = /^https?:\/\//.test(process.env.APP_URL || "") ? String(process.env.APP_URL).replace(/\/+$/, "") : `${proto}://${host}`;
+    const base = await baseUrl();
     let lastEvent = null;
     try {
-      const [ev] = await sql`SELECT received_at, error, processed_at FROM webhook_events ORDER BY received_at DESC LIMIT 1`;
+      const [ev] = await sql`SELECT received_at, error, processed_at FROM webhook_events WHERE id NOT LIKE 'shopify:%' ORDER BY received_at DESC LIMIT 1`;
       if (ev) lastEvent = { when: timeAgo(ev.received_at), error: ev.processed_at ? "" : String(ev.error || "").slice(0, 120) };
     } catch { /* table arrives with v7 */ }
     body = (
@@ -100,6 +109,25 @@ export default async function SettingsPage({ searchParams }) {
         stripe={{ mode: cfg.mode, ready: cfg.ready, hasWebhookSecret: cfg.hasWebhookSecret }}
         webhookUrl={`${base}/api/webhooks/stripe`}
         lastEvent={lastEvent}
+      />
+    );
+  } else if (tab === "store") {
+    const settings = await getShopify(sql);
+    let lastEvent = null;
+    let counts = { orders: 0 };
+    try {
+      const [ev] = await sql`SELECT received_at, error, processed_at FROM webhook_events WHERE id LIKE 'shopify:%' ORDER BY received_at DESC LIMIT 1`;
+      if (ev) lastEvent = { when: timeAgo(ev.received_at), error: ev.processed_at ? "" : String(ev.error || "").slice(0, 120) };
+      const [c] = await sql`SELECT COUNT(*)::int AS n FROM orders WHERE source = 'shopify' AND deleted_at IS NULL`;
+      counts = { orders: c?.n || 0 };
+    } catch { /* tables arrive with v7 and v8 */ }
+    body = (
+      <ShopifySettings
+        settings={settings}
+        connection={{ hasSecret: shopifyConfig().hasSecret }}
+        webhookUrl={`${await baseUrl()}/api/webhooks/shopify`}
+        lastEvent={lastEvent}
+        counts={counts}
       />
     );
   } else if (tab === "brand") {

@@ -110,6 +110,24 @@ export async function GET() {
     }
   }
 
+  /* ---- v8: store orders that need a person to look ---- */
+  if (globalThis.__pfSchemaReady8) {
+    try {
+      const checks = await sql`SELECT id, customer_name, external_name, needs_check FROM orders
+        WHERE deleted_at IS NULL AND needs_check <> '' AND status NOT IN ('delivered','picked_up','cancelled')
+        ORDER BY delivery_date ASC LIMIT 5`;
+      for (const o of checks) {
+        items.unshift({
+          kind: "inquiry", href: `/orders/${o.id}`,
+          title: `Check ${o.external_name ? `store order ${o.external_name}` : `order #${o.id}`} — ${o.customer_name}`,
+          sub: String(o.needs_check).slice(0, 90),
+        });
+      }
+    } catch (err) {
+      console.error("store notifications", err);
+    }
+  }
+
   /* ---- v4 Sales CRM: my follow-ups, renewals, POs to review ---- */
   if (globalThis.__pfSchemaReady4) {
     // lazy fallback for the daily cron — throttled to once an hour across all users

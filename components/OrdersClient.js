@@ -65,7 +65,7 @@ export default function OrdersClient({ orders, customers, users, photoCounts = {
       if (c) { setPresetCustomer(c); setShowForm(true); }
     }
     const f = p.get("filter");
-    if (f && ["open", "all", "webform", "overdue", "today", "unpaid"].includes(f)) setView(f);
+    if (f && ["open", "all", "webform", "store", "check", "overdue", "today", "unpaid"].includes(f)) setView(f);
     const l = p.get("layout");
     if (l && ["list", "board", "calendar"].includes(l)) setLayout(l);
   }, [customers]);
@@ -99,6 +99,8 @@ export default function OrdersClient({ orders, customers, users, photoCounts = {
     let list = orders;
     if (view === "open") list = list.filter((o) => !["delivered", "picked_up", "cancelled"].includes(o.status));
     if (view === "webform") list = list.filter((o) => o.source === "webform" && o.status === "pending");
+    if (view === "store") list = list.filter((o) => o.source === "shopify");
+    if (view === "check") list = list.filter((o) => o.needs_check && !["delivered", "picked_up", "cancelled"].includes(o.status));
     if (view === "overdue") list = list.filter((o) => String(o.delivery_date).slice(0, 10) < today && !["delivered", "picked_up", "cancelled"].includes(o.status));
     if (view === "today") list = list.filter((o) => String(o.delivery_date).slice(0, 10) === today && !["delivered", "picked_up", "cancelled"].includes(o.status));
     if (view === "unpaid") list = list.filter((o) => o.payment_status !== "paid" && o.status !== "cancelled");
@@ -106,7 +108,8 @@ export default function OrdersClient({ orders, customers, users, photoCounts = {
     if (q.trim()) {
       const s = q.trim().toLowerCase();
       list = list.filter((o) =>
-        [o.customer_name, o.phone, o.items_desc, o.address, o.notes, o.occasion, o.assigned_name, `#${o.id}`]
+        [o.customer_name, o.phone, o.items_desc, o.address, o.notes, o.occasion, o.assigned_name, `#${o.id}`,
+          o.recipient_name, o.card_message, o.external_name]
           .filter(Boolean).some((v) => String(v).toLowerCase().includes(s))
       );
     }
@@ -263,6 +266,11 @@ export default function OrdersClient({ orders, customers, users, photoCounts = {
                 {new Date(g.d + "T12:00:00").toLocaleDateString("en-CA", { month: "long", day: "numeric" })}
                 {", "}{g.orders.length} order{g.orders.length === 1 ? "" : "s"}
               </span>
+              {!g.done && g.orders.some((o) => o.card_message && o.status !== "cancelled") && (
+                <Link className="day-cards" href={`/orders/cards?date=${g.d}`}>
+                  Print {g.orders.filter((o) => o.card_message && o.status !== "cancelled").length} card{g.orders.filter((o) => o.card_message && o.status !== "cancelled").length === 1 ? "" : "s"}
+                </Link>
+              )}
               {total > 0 && <span className="day-total">{money(total)}</span>}
             </div>
             <div className="tickets">
@@ -279,7 +287,9 @@ export default function OrdersClient({ orders, customers, users, photoCounts = {
                     <div className="ticket-stub">
                       {o.delivery_time
                         ? <span className="ticket-time">{o.delivery_time}</span>
-                        : <span className="ticket-time none">any time</span>}
+                        : o.ext_data?.snap && /Delivery window: ([^·]+)/.test(o.notes || "")
+                          ? <span className="ticket-time">{(o.notes.match(/Delivery window: ([^·]+)/) || [])[1].trim()}</span>
+                          : <span className="ticket-time none">any time</span>}
                       <span className={"ticket-kind" + (isPickup ? " pickup" : "")}>{isPickup ? "Pickup" : "Delivery"}</span>
                       <Link href={`/orders/${o.id}`} className="ticket-no">No. {o.id}</Link>
                     </div>
@@ -291,8 +301,16 @@ export default function OrdersClient({ orders, customers, users, photoCounts = {
                               ? <Link href={`/customers/${o.customer_id}`}>{o.customer_name}</Link>
                               : o.customer_name}
                             {o.source === "webform" && o.status === "pending" && <span className="pill pill-gold" style={{ marginLeft: 8, verticalAlign: 2 }}>New request</span>}
+                            {o.source === "shopify" && <span className="pill pill-gray store-pill" title="Placed on the online store">{o.external_name ? `Store ${o.external_name}` : "Online store"}</span>}
+                            {o.needs_check && !done && <span className="pill pill-gold" title={o.needs_check} style={{ marginLeft: 6, verticalAlign: 2 }}>Check</span>}
                           </div>
                           {o.items_desc && <div className="ticket-items">{o.items_desc}</div>}
+                          {(o.recipient_name && o.recipient_name !== o.customer_name || o.card_message) && (
+                            <div className="ticket-gift">
+                              {o.recipient_name && o.recipient_name !== o.customer_name && <span className="ticket-for">For {o.recipient_name}</span>}
+                              {o.card_message && <span className="ticket-card" title={o.card_message}>Card: “{o.card_message.length > 90 ? `${o.card_message.slice(0, 88)}…` : o.card_message}”</span>}
+                            </div>
+                          )}
                           <div className="ticket-meta">
                             {!isPickup && o.address && <span>{o.address}</span>}
                             {o.phone && <span>{o.phone}</span>}
@@ -370,6 +388,8 @@ export default function OrdersClient({ orders, customers, users, photoCounts = {
           <option value="open">Open orders</option>
           <option value="all">All orders</option>
           <option value="webform">New web inquiries</option>
+          <option value="store">From the online store</option>
+          <option value="check">Need a check</option>
           <option value="overdue">Overdue</option>
           <option value="today">Due today</option>
           <option value="unpaid">Not fully paid</option>

@@ -8,6 +8,8 @@ import { getPrivacy, mergePrivacy } from "@/lib/privacy";
 import { todayISO } from "@/lib/dates";
 import { getPayments, mergePayments } from "@/lib/payments/config.js";
 import { stripeConfig } from "@/lib/payments/stripe.js";
+import { getShopify, saveShopify, importShopifyOrder } from "@/lib/shopify/sync.js";
+import { sampleShopifyOrder } from "@/lib/shopify/parse.js";
 
 const NUMERIC = new Set(["tax_rate", "deposit_pct", "payment_terms_days", "quote_valid_days"]);
 const LIMITS = { tax_rate: [0, 30], deposit_pct: [0, 100], payment_terms_days: [0, 365], quote_valid_days: [0, 365] };
@@ -131,6 +133,33 @@ export async function POST(request) {
     if (termsChanged) words.push("changed the booking terms");
     if (words.length) await logActivity(sql, user, "updated", "settings", null, `payments: ${words.join("; ")}`);
     return NextResponse.json({ ok: true, payments: next });
+  }
+
+  // Online store: { shopify: { enabled?, pos?, dateRules?, cardField? } }
+  if (b.shopify) {
+    const current = await getShopify(sql);
+    const patch = {};
+    if (b.shopify.enabled !== undefined) patch.enabled = !!b.shopify.enabled;
+    if (b.shopify.pos !== undefined) patch.pos = !!b.shopify.pos;
+    if (b.shopify.cardField !== undefined) patch.cardField = String(b.shopify.cardField || "");
+    if (b.shopify.dateRules && typeof b.shopify.dateRules === "object") patch.dateRules = b.shopify.dateRules;
+    const next = await saveShopify(sql, { ...current, ...patch });
+    const words = [];
+    if (current.enabled !== next.enabled) words.push(next.enabled ? "turned on store orders" : "turned off store orders");
+    if (current.pos !== next.pos) words.push(next.pos ? "turned on in-person sales" : "turned off in-person sales");
+    if (JSON.stringify(current.dateRules) !== JSON.stringify(next.dateRules)) words.push("changed which day store orders go out");
+    if (current.cardField !== next.cardField) words.push(`set the card field to “${next.cardField}”`);
+    if (words.length) await logActivity(sql, user, "updated", "settings", null, `online store: ${words.join("; ")}`);
+    return NextResponse.json({ ok: true, shopify: next });
+  }
+
+  // A made-up test order from the store, to see one on the board: { shopifySample: true }
+  if (b.shopifySample) {
+    if (!globalThis.__pfSchemaReady8) return NextResponse.json({ error: "The app is still updating. Try again in a minute." }, { status: 503 });
+    const r = await importShopifyOrder(sql, sampleShopifyOrder(), { topic: "orders/create" });
+    if (!r.orderId) return NextResponse.json({ error: "Couldn't add the sample order." }, { status: 500 });
+    await logActivity(sql, user, "created", "order", r.orderId, `added a sample store order (#${r.orderId}) to try the online store connection`);
+    return NextResponse.json({ ok: true, orderId: r.orderId });
   }
 
   return NextResponse.json({ ok: true });

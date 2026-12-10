@@ -2065,3 +2065,66 @@ form.stack > .link-btn { align-self: flex-start; }
 .status-select.s-signed i { background: var(--marigold); box-shadow: 0 0 0 3px var(--marigold-tint); }
 .link-btn.changes-flag { padding: 0; font-size: 12px; color: var(--marigold-ink); }
 .change-quote { margin: 0 0 14px; padding: 12px 14px; border-left: 3px solid var(--marigold); background: var(--marigold-tint); border-radius: 0 10px 10px 0; white-space: pre-wrap; font-size: 14px; line-height: 1.55; }
+
+/* ============================== v8: online store orders, gift details, cards ============================== */
+
+.store-pill { margin-left: 8px; vertical-align: 2px; font-variant-numeric: tabular-nums; }
+.ticket-gift { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 4px; font-size: 12.5px; color: var(--ink-soft); }
+.ticket-for { color: var(--ink); font-weight: 600; }
+.ticket-card { font-style: italic; min-width: 0; overflow-wrap: anywhere; }
+.check-line { margin: 0 0 14px; }
+.check-line .btn { margin-left: auto; }
+.card-message {
+  margin: 10px 0 0; padding: 12px 14px; border-left: 3px solid var(--rose); background: var(--rose-tint);
+  border-radius: 0 10px 10px 0; white-space: pre-wrap; font-size: 14.5px; line-height: 1.55; color: var(--ink);
+}
+
+.rule-list { display: grid; gap: 2px; }
+.rule-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 8px 0; border-bottom: 1px solid var(--rule); font-size: 13.5px;
+}
+.rule-row:last-child { border-bottom: none; }
+.setup-steps { margin: 14px 0 12px; padding-left: 18px; display: grid; gap: 6px; font-size: 13px; line-height: 1.5; color: var(--ink-soft); }
+
+.cards-toolbar { flex-wrap: wrap; gap: 10px 14px; }
+.cards-toolbar .field.inline { display: inline-flex; flex-direction: row; align-items: center; gap: 8px; margin: 0; }
+.cards-toolbar .field.inline > span { font-size: 12.5px; color: var(--ink-soft); margin: 0; }
+.cards-toolbar .field.inline input, .cards-toolbar .field.inline select { width: auto; }
+.cards-hint { font-size: 12.5px; margin: -2px 0 16px; }
+
+/* a letter page laid out for ten 3.5 × 2 in cards: 0.5 in top and bottom, 0.75 in each side */
+.card-sheet {
+  box-sizing: border-box; width: 8.5in; height: 11in; margin: 0 auto 28px; padding: 0.5in 0.75in;
+  display: grid; grid-template-columns: repeat(2, 3.5in); grid-template-rows: repeat(5, 2in);
+  background: #fff; color: #1d1a16; box-shadow: 0 1px 2px rgba(58, 20, 24, 0.08), 0 8px 28px rgba(58, 20, 24, 0.08);
+}
+.card-sheet.plain .enc-card { outline: 1px dashed #cdbfae; outline-offset: -0.5px; }
+.enc-card { box-sizing: border-box; padding: 0.18in 0.24in 0.14in; display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
+.enc-for { font-size: 8.5pt; color: #6d6359; }
+.enc-msg {
+  flex: 1; display: flex; align-items: center; justify-content: center; text-align: center;
+  white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.35; padding: 2px 0;
+}
+.enc-msg.m-lg { font-size: 13pt; }
+.enc-msg.m-md { font-size: 11pt; }
+.enc-msg.m-sm { font-size: 9.5pt; }
+.enc-msg.m-xs { font-size: 8.5pt; line-height: 1.28; }
+.enc-foot { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; }
+.enc-brand { display: inline-flex; flex-direction: column; align-items: center; line-height: 1; color: var(--brand); }
+.enc-brand .n { font-family: var(--font-wordmark); font-size: 11.5pt; letter-spacing: -0.2px; }
+.enc-brand .s { font-size: 6.5pt; font-weight: 650; letter-spacing: 0.34em; margin: 2px -0.34em 0 0; text-transform: uppercase; }
+.enc-ref { font-size: 6.5pt; color: #9a8f82; font-variant-numeric: tabular-nums; }
+
+@page cards { size: letter; margin: 0; }
+@media screen and (max-width: 900px) {
+  .card-sheet { zoom: 0.42; }
+}
+@media print {
+  .cards-page { margin: 0 !important; padding: 0 !important; min-height: 0; }
+  .card-sheet { page: cards; box-shadow: none; margin: 0; break-after: page; }
+  .card-sheet:last-of-type { break-after: auto; }
+}
+.day-cards { margin-left: auto; font-size: 12.5px; font-weight: 600; color: var(--brand); white-space: nowrap; }
+.day-cards:hover { text-decoration: underline; }
+.day-cards + .day-total { margin-left: 16px; }

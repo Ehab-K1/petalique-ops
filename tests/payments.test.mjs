@@ -158,7 +158,7 @@ test("the first date in an event-date line becomes the order date", () => {
 });
 
 test("payment settings and abilities", () => {
-  assert.deepEqual(mergePayments(null), { signing: false, cards: false, terms: "", termsUpdatedOn: "" });
+  assert.deepEqual(mergePayments(null), { signing: false, cards: false, terms: "", termsUpdatedOn: "", balanceDays: null });
   assert.equal(mergePayments({ terms: "x".repeat(7000) }).terms.length, 6000);
   const keep = process.env.STRIPE_SECRET_KEY;
   delete process.env.STRIPE_SECRET_KEY;

@@ -17,6 +17,12 @@ const STATUS_STYLE = {
 const METHODS = [["cash", "Cash"], ["e_transfer", "E-transfer"], ["card", "Card"], ["paypal", "PayPal"], ["other", "Other"]];
 
 /* "Dec 9, 2:14 p.m." for a signing time */
+/* the last email about a document, in the list */
+const EMAIL_WORDS = {
+  quote_sent: "Emailed", invoice_sent: "Emailed", booked: "Booking email sent", receipt: "Receipt emailed",
+  balance_before: "Reminder emailed", balance_due: "Reminder emailed", balance_after: "Reminder emailed",
+};
+
 function signedShort(ts) {
   const d = new Date(ts);
   if (isNaN(d.getTime())) return "";
@@ -66,7 +72,7 @@ function totalsOf(items, taxRate, discount) {
 
 import Photos, { uploadPending } from "./Photos";
 
-export default function InvoicesClient({ prefill, invoices, customers, orders, defaultTax = 13, canDelete = true, termsDays = 14, quoteDays = 30 }) {
+export default function InvoicesClient({ prefill, invoices, customers, orders, defaultTax = 13, canDelete = true, termsDays = 14, quoteDays = 30, emailReady = false }) {
   const router = useRouter();
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState(null);
@@ -134,6 +140,19 @@ export default function InvoicesClient({ prefill, invoices, customers, orders, d
       if (msg) toast(msg);
     }
     return res;
+  }
+
+  async function emailDoc(inv) {
+    const what = inv.kind === "quote" ? "quote" : "invoice";
+    if (!inv.customer_email) { toast(`Add the client's email address to the ${what} first (Edit).`, "err"); return; }
+    if (!emailReady) { toast("Client emails aren't set up yet. Settings → Emails walks you through it.", "err"); return; }
+    if (!window.confirm(`Email ${inv.number} to ${inv.customer_email}?`)) return;
+    const res = await fetch("/api/invoices", {
+      method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: inv.id, email: true }),
+    }).catch(() => null);
+    const d = res ? await res.json().catch(() => ({})) : { error: "No connection. Check your internet and try again." };
+    if (res?.ok) { toast(`Emailed to ${d.to || inv.customer_email}`); router.refresh(); }
+    else { toast(d.error || "The email didn't go out. Try again.", "err"); router.refresh(); }
   }
 
   function removeInvoice(inv) {
@@ -556,6 +575,14 @@ export default function InvoicesClient({ prefill, invoices, customers, orders, d
                             Signed online{inv.signed_by !== inv.customer_name ? ` by ${inv.signed_by}` : ""}{inv.signed_at ? ` ${signedShort(inv.signed_at)}` : ""}
                           </div>
                         )}
+                        {inv.last_email && (
+                          <div className={"sub email-line e-" + inv.last_email.status} title={inv.last_email.error || undefined}>
+                            {inv.last_email.status === "sent" ? `${EMAIL_WORDS[inv.last_email.kind] || "Emailed"} ${signedShort(inv.last_email.sent_at)}`
+                              : inv.last_email.status === "failed" ? "Email didn't go out"
+                              : inv.last_email.status === "skipped" ? "Email not sent"
+                              : "Email waiting to send"}
+                          </div>
+                        )}
                         {inv.change_request && (
                           <div className="sub">
                             <button type="button" className="link-btn changes-flag" onClick={() => setReading(inv)}>Changes asked for</button>
@@ -599,6 +626,9 @@ export default function InvoicesClient({ prefill, invoices, customers, orders, d
                           )}
                           <MoreMenu label={`More for ${inv.number}`} items={[
                             { label: "View or print", href: `/i/${inv.token}`, external: true },
+                            !["void", "declined"].includes(inv.status) && !(inv.kind === "quote" && inv.status === "accepted") && {
+                              label: inv.last_email?.status === "sent" ? "Email to client again" : "Email to client", onClick: () => emailDoc(inv),
+                            },
                             { label: "Copy share link", onClick: async () => {
                               try { await navigator.clipboard.writeText(link); toast("Share link copied"); }
                               catch { toast("Could not copy the link — open the document and copy it from the address bar.", "err"); }

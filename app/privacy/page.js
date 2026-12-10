@@ -2,6 +2,7 @@ import { db, getBusiness } from "@/lib/db";
 import { getPrivacy } from "@/lib/privacy";
 import { getSecurity } from "@/lib/security/policy.js";
 import { getPayments } from "@/lib/payments/config.js";
+import { getEmails } from "@/lib/email/outbox.js";
 
 export const dynamic = "force-dynamic";
 
@@ -18,7 +19,7 @@ function longDate(iso) {
 /* The public privacy notice, filled in from Settings → Business and Settings → Privacy. */
 export default async function PrivacyPage() {
   const sql = await db();
-  const [business, privacy, security, payments] = await Promise.all([getBusiness(sql), getPrivacy(sql), getSecurity(sql), getPayments(sql)]);
+  const [business, privacy, security, payments, emails] = await Promise.all([getBusiness(sql), getPrivacy(sql), getSecurity(sql), getPayments(sql), getEmails(sql)]);
   // say only what's true of how this studio has sign-in set up
   const signIn = {
     everyone: "Staff sign in with their own account, a strong password and a code from their phone",
@@ -63,6 +64,9 @@ export default async function PrivacyPage() {
               ? "Card payments are processed by Stripe, which receives your card details directly; we never see or store card numbers."
               : "Card details are handled by the payment provider; we don't store card numbers."}</li>
             <li><strong>Photos:</strong> pictures of your arrangement and, for deliveries, of where it was left, so we can show it arrived.</li>
+            {emails.enabled && (
+              <li><strong>Emails we send you:</strong> your quote, booking confirmation, receipts, balance reminders and delivery notes go out through Resend, an email service, which receives your email address and the message. We keep a note of what was sent and when, not the message itself. A review request comes at most once in six months, with a link to stop them.</li>
+            )}
             <li><strong>For businesses we work with:</strong> contact details of the people we deal with and notes about our conversations.</li>
           </ul>
         </section>

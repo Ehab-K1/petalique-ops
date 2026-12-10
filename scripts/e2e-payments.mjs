@@ -182,8 +182,14 @@ await check("a paid deposit is recorded once, the quote is accepted and the orde
   assert.equal(Number(o.total), TOTAL);
   const html = await page(`/i/${A.token}`);
   has(html, /Booked/);
-  has(html, /Deposit of \$762\.75 paid by card/);
-  assert.equal((await pub(`/api/public/pay/${A.token}`)).status, 409, "nothing left to pay on a booked quote");
+  has(html, /\$762\.75 paid so far/);
+  has(html, /Pay the \$1,779\.75 balance/);
+  // what's left can be paid on the same link
+  const bal = await pub(`/api/public/pay/${A.token}`);
+  assert.equal(bal.status, 200, JSON.stringify(bal.data));
+  const bs = (await mock("/_sessions")).find((x) => bal.data.url.endsWith(x.id));
+  assert.equal(bs.amount_total, 177975);
+  assert.equal(bs.metadata.purpose, "balance");
 });
 
 await check("refunds made in Stripe are recorded as they happen, once each", async () => {
@@ -221,6 +227,10 @@ await check("the deposit follows the quote onto its invoice, which offers the ba
   assert.equal(conv.status, 200, JSON.stringify(conv.data));
   INV = q(`SELECT id, token, status FROM invoices WHERE id = ${conv.data.id}`)[0];
   await admin("PATCH", "/api/invoices", { id: INV.id, status: "sent" });
+  // with an invoice for the booking, the quote's link points there instead of taking the balance itself
+  const onQuote = await pub(`/api/public/pay/${B.token}`);
+  assert.equal(onQuote.status, 409, JSON.stringify(onQuote.data));
+  hasNot(await page(`/i/${B.token}`), /Pay the \$1,779\.75 balance/);
   assert.equal(Number(q(`SELECT COALESCE(SUM(amount),0) AS s FROM payments WHERE invoice_id = ${INV.id}`)[0].s), DEPOSIT);
   const html = await page(`/i/${INV.token}`);
   has(html, /Pay the \$1,779\.75 balance/);

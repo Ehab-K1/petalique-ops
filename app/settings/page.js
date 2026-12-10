@@ -18,13 +18,15 @@ import SecuritySettings from "@/components/admin/SecuritySettings";
 import PrivacySettings from "@/components/admin/PrivacySettings";
 import PaymentsSettings from "@/components/admin/PaymentsSettings";
 import ShopifySettings from "@/components/admin/ShopifySettings";
+import EmailsSettings from "@/components/admin/EmailsSettings";
+import { getEmails, emailReadiness } from "@/lib/email/outbox.js";
 import { getShopify, shopifyConfig } from "@/lib/shopify/sync.js";
 import { getPayments } from "@/lib/payments/config.js";
 import { stripeConfig } from "@/lib/payments/stripe.js";
 import { headers } from "next/headers";
 import { getSecurity } from "@/lib/security/policy.js";
 import { getPrivacy } from "@/lib/privacy";
-import { todayISO, isoDate } from "@/lib/dates";
+import { todayISO, isoDate, zonedStart } from "@/lib/dates";
 import { BRAND } from "@/lib/brand";
 
 export const dynamic = "force-dynamic";
@@ -35,6 +37,7 @@ const TABS = [
   ["security", "Security", "How people sign in: two-step codes, how long sign-ins last, and what's protected automatically."],
   ["privacy", "Privacy", "Your privacy notice, how long information is kept, and the record of any privacy incidents."],
   ["payments", "Payments", "Clients sign quotes and pay deposits and balances by card from their link."],
+  ["emails", "Emails", "What the app emails clients, from your own address, in your words."],
   ["store", "Online store", "Orders from your Shopify store land on the board by themselves."],
   ["brand", "Brand", "The sign-in page and the names this copy of the app carries."],
   ["catalog", "Catalog", "Products and add-ons on the public order form."],
@@ -109,6 +112,30 @@ export default async function SettingsPage({ searchParams }) {
         stripe={{ mode: cfg.mode, ready: cfg.ready, hasWebhookSecret: cfg.hasWebhookSecret }}
         webhookUrl={`${base}/api/webhooks/stripe`}
         lastEvent={lastEvent}
+      />
+    );
+  } else if (tab === "emails") {
+    const settings = await getEmails(sql);
+    let recent = [];
+    let sentToday = 0;
+    try {
+      recent = await sql`SELECT e.id, e.kind, e.to_email, e.status, e.error, e.sent_at, e.send_after, e.created_at, e.order_id,
+          (e.payload ? 'test') AS test, i.number AS doc_number, i.token AS doc_token
+        FROM email_outbox e LEFT JOIN invoices i ON i.id = e.invoice_id AND i.deleted_at IS NULL
+        ORDER BY e.id DESC LIMIT 25`;
+      const [c] = await sql`SELECT COUNT(*)::int AS n FROM email_outbox WHERE status = 'sent' AND sent_at >= ${zonedStart(todayISO())}`;
+      sentToday = c?.n || 0;
+    } catch { /* table arrives with v8 */ }
+    const [me] = await sql`SELECT email FROM users WHERE id = ${user.id}`;
+    body = (
+      <EmailsSettings
+        settings={settings}
+        ready={emailReadiness(settings)}
+        business={plain({ name: business.name, email: business.email, phone: business.phone, address: business.address })}
+        base={await baseUrl()}
+        recent={plain(recent)}
+        sentToday={sentToday}
+        me={me?.email || ""}
       />
     );
   } else if (tab === "store") {

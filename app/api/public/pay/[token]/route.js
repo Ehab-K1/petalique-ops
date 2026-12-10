@@ -5,7 +5,7 @@ import { clientInfo } from "@/lib/security/crypto.js";
 import { loadLink, linkContext, startCheckout } from "@/lib/payments/flow.js";
 
 /*
- * Public: open the card page for a signed quote's deposit, or an invoice's balance.
+ * Public: open the card page for a signed quote's deposit, a booking's balance, or an invoice's balance.
  * The amount always comes from the saved document.
  */
 export async function POST(request, { params }) {
@@ -27,13 +27,13 @@ export async function POST(request, { params }) {
   if (state.phase === "pay") {
     purpose = "deposit";
     amount = state.depositDue;
-  } else if (state.phase === "pay_balance") {
+  } else if (state.phase === "pay_balance" || (state.phase === "booked" && state.canPayBalance)) {
     purpose = "balance";
     amount = state.balance;
   } else {
     const why = {
       sign: "Sign the quote first.",
-      booked: "This deposit is already paid.",
+      booked: state.balance > 0.004 && state.invoiceExists ? "Pay the balance on your invoice's link." : state.balance > 0.004 ? "Card payments aren't switched on. The studio will be in touch about the balance." : "This booking is paid in full.",
       paid: "This invoice is already paid.",
       awaiting: "Card payments aren't switched on. The studio will be in touch about payment.",
     }[state.phase] || "There's nothing to pay on this link right now.";

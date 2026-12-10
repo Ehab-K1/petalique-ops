@@ -23,6 +23,8 @@ export default function PaymentsSettings({ settings: initial, stripe, webhookUrl
   const router = useRouter();
   const [s, setS] = useState(initial);
   const [terms, setTerms] = useState(initial.terms);
+  const [days, setDays] = useState(initial.balanceDays === null || initial.balanceDays === undefined ? "" : String(initial.balanceDays));
+  const savedDays = s.balanceDays === null || s.balanceDays === undefined ? "" : String(s.balanceDays);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
   const dirty = terms !== s.terms;
@@ -37,6 +39,7 @@ export default function PaymentsSettings({ settings: initial, stripe, webhookUrl
     if (res.ok) {
       setS(d.payments);
       setTerms(d.payments.terms);
+      setDays(d.payments.balanceDays === null ? "" : String(d.payments.balanceDays));
       toast(ok);
       router.refresh();
       return true;
@@ -87,6 +90,26 @@ export default function PaymentsSettings({ settings: initial, stripe, webhookUrl
             className={"switch" + (s.cards ? " on" : "")} disabled={busy || (cardsBlocked && !s.cards)}
             onClick={() => save({ cards: !s.cards }, s.cards ? "Card payments are off" : "Clients can now pay by card")} />
         </div>
+        <form className="toggle-row pay-toggle balance-rule" onSubmit={(e) => {
+          e.preventDefault();
+          save({ balanceDays: days.trim() === "" ? null : days }, days.trim() === "" ? "No balance due date" : `The balance is due ${days} days before the event`);
+        }}>
+          <div>
+            <div className="toggle-name">When the balance is due</div>
+            <div className="muted toggle-desc">
+              Counted back from the first event day on the quote. A booked quote's link shows the balance and this date, with a
+              Pay button when cards are on, and Settings → Emails sends reminders before it. Leave it empty for no due date.
+            </div>
+          </div>
+          <div className="balance-rule-input">
+            <label className="inline-field">
+              <input type="number" inputMode="numeric" min={0} max={120} value={days} onChange={(e) => setDays(e.target.value)}
+                aria-label="Days before the first event day" placeholder="14" />
+              <span>days before</span>
+            </label>
+            <button className="btn btn-ghost btn-sm" type="submit" disabled={busy || days.trim() === savedDays}>Save</button>
+          </div>
+        </form>
       </section>
 
       <div className="settings-split">

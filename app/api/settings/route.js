@@ -10,6 +10,8 @@ import { getPayments, mergePayments } from "@/lib/payments/config.js";
 import { stripeConfig } from "@/lib/payments/stripe.js";
 import { getShopify, saveShopify, importShopifyOrder } from "@/lib/shopify/sync.js";
 import { sampleShopifyOrder } from "@/lib/shopify/parse.js";
+import { getEmails, saveEmails, queueEmail, processOutbox, emailReadiness } from "@/lib/email/outbox.js";
+import { KINDS } from "@/lib/email/templates.js";
 
 const NUMERIC = new Set(["tax_rate", "deposit_pct", "payment_terms_days", "quote_valid_days"]);
 const LIMITS = { tax_rate: [0, 30], deposit_pct: [0, 100], payment_terms_days: [0, 365], quote_valid_days: [0, 365] };
@@ -120,6 +122,7 @@ export async function POST(request) {
     if (b.payments.signing !== undefined) patch.signing = !!b.payments.signing;
     if (b.payments.cards !== undefined) patch.cards = !!b.payments.cards;
     if (b.payments.terms !== undefined) patch.terms = String(b.payments.terms || "").replace(/\r\n/g, "\n").trim();
+    if (b.payments.balanceDays !== undefined) patch.balanceDays = b.payments.balanceDays;
     if (patch.cards && !stripeConfig().ready) {
       return NextResponse.json({ error: "Add STRIPE_SECRET_KEY in Vercel first, then redeploy." }, { status: 400 });
     }
@@ -131,6 +134,9 @@ export async function POST(request) {
     if (current.signing !== next.signing) words.push(next.signing ? "turned on online signing" : "turned off online signing");
     if (current.cards !== next.cards) words.push(next.cards ? "turned on card payments" : "turned off card payments");
     if (termsChanged) words.push("changed the booking terms");
+    if (current.balanceDays !== next.balanceDays) {
+      words.push(next.balanceDays === null ? "removed the balance due rule" : `set the balance due ${next.balanceDays} days before the event`);
+    }
     if (words.length) await logActivity(sql, user, "updated", "settings", null, `payments: ${words.join("; ")}`);
     return NextResponse.json({ ok: true, payments: next });
   }
@@ -151,6 +157,77 @@ export async function POST(request) {
     if (current.cardField !== next.cardField) words.push(`set the card field to “${next.cardField}”`);
     if (words.length) await logActivity(sql, user, "updated", "settings", null, `online store: ${words.join("; ")}`);
     return NextResponse.json({ ok: true, shopify: next });
+  }
+
+  // Client emails: { emails: { enabled?, fromName?, fromAddress?, replyTo?, reviewUrl?, dailyLimit?, reminders?, off?, templates? } }
+  if (b.emails) {
+    if (!globalThis.__pfSchemaReady8) return NextResponse.json({ error: "The app is still updating. Try again in a minute." }, { status: 503 });
+    const current = await getEmails(sql);
+    const patch = {};
+    for (const k of ["enabled", "fromName", "fromAddress", "replyTo", "reviewUrl", "dailyLimit", "reminders", "off"]) {
+      if (b.emails[k] !== undefined) patch[k] = b.emails[k];
+    }
+    if (b.emails.template && KINDS[b.emails.template.kind]) {
+      const t = b.emails.template;
+      const templates = { ...current.templates };
+      if (t.reset) delete templates[t.kind];
+      else templates[t.kind] = { subject: String(t.subject || ""), body: String(t.body || "") };
+      patch.templates = templates;
+    }
+    const next = await saveEmails(sql, { ...current, ...patch });
+    if (patch.fromAddress !== undefined && String(patch.fromAddress).trim() && !next.fromAddress) {
+      return NextResponse.json({ error: "That isn't an email address.", emails: next }, { status: 400 });
+    }
+    if (patch.reviewUrl !== undefined && String(patch.reviewUrl).trim() && !next.reviewUrl) {
+      return NextResponse.json({ error: "The review link should start with https://", emails: next }, { status: 400 });
+    }
+    if (next.enabled && !current.enabled && !emailReadiness(next).ready) {
+      const off = await saveEmails(sql, { ...next, enabled: false });
+      return NextResponse.json({ error: "Add the Resend key in Vercel and the address emails come from first.", emails: off }, { status: 400 });
+    }
+    const words = [];
+    if (current.enabled !== next.enabled) words.push(next.enabled ? "turned on client emails" : "turned off client emails");
+    if (current.fromAddress !== next.fromAddress) words.push(`set emails to come from ${next.fromAddress || "nobody"}`);
+    if (JSON.stringify(current.off) !== JSON.stringify(next.off)) words.push("changed which emails go out");
+    if (JSON.stringify(current.templates) !== JSON.stringify(next.templates)) words.push(`changed the wording of “${KINDS[b.emails.template?.kind]?.label || "an email"}”`);
+    if (JSON.stringify(current.reminders) !== JSON.stringify(next.reminders)) words.push("changed when balance reminders go out");
+    if (current.reviewUrl !== next.reviewUrl) words.push(next.reviewUrl ? "set the review link" : "removed the review link");
+    if (words.length) await logActivity(sql, user, "updated", "settings", null, `emails: ${words.join("; ")}`);
+    return NextResponse.json({ ok: true, emails: next });
+  }
+
+  // A sample of one email, to the signed-in admin's own address: { emailTest: "booked" }
+  if (b.emailTest) {
+    if (!globalThis.__pfSchemaReady8) return NextResponse.json({ error: "The app is still updating. Try again in a minute." }, { status: 503 });
+    const kind = String(b.emailTest);
+    if (!KINDS[kind]) return NextResponse.json({ error: "Unknown email." }, { status: 400 });
+    const settings = await getEmails(sql);
+    const ready = emailReadiness(settings);
+    if (!ready.key) return NextResponse.json({ error: "Add RESEND_API_KEY in Vercel first, then redeploy." }, { status: 400 });
+    if (!ready.from) return NextResponse.json({ error: "Add the address emails come from first." }, { status: 400 });
+    const [me] = await sql`SELECT email FROM users WHERE id = ${user.id}`;
+    const id = await queueEmail(sql, {
+      kind, to: me?.email, toName: user.name, payload: { test: true }, createdBy: user.id, force: true,
+      dedupeKey: `test:${user.id}:${kind}:${Math.floor(Date.now() / 15000)}`,
+    });
+    if (!id) return NextResponse.json({ error: "Your sign-in address isn't a working email address, or a test just went out." }, { status: 400 });
+    await processOutbox(sql, { ids: [id], origin: new URL(request.url).origin });
+    const [row] = await sql`SELECT status, error FROM email_outbox WHERE id = ${id}`;
+    if (row?.status !== "sent") return NextResponse.json({ error: `It didn't go out. ${row?.error || ""}`.trim() }, { status: 502 });
+    return NextResponse.json({ ok: true, to: me.email });
+  }
+
+  // Try a failed email again: { emailRetry: id }
+  if (b.emailRetry) {
+    if (!globalThis.__pfSchemaReady8) return NextResponse.json({ error: "The app is still updating. Try again in a minute." }, { status: 503 });
+    const id = parseInt(b.emailRetry, 10);
+    const [row] = await sql`UPDATE email_outbox SET status = 'queued', attempts = 0, error = '', send_after = now()
+      WHERE id = ${id} AND status IN ('failed', 'queued') RETURNING id`;
+    if (!row) return NextResponse.json({ error: "That email can't be sent again." }, { status: 409 });
+    const r = await processOutbox(sql, { ids: [id], origin: new URL(request.url).origin });
+    const [after] = await sql`SELECT status, error FROM email_outbox WHERE id = ${id}`;
+    if (after?.status !== "sent") return NextResponse.json({ error: `It didn't go out. ${after?.error || ""}`.trim(), result: r }, { status: 502 });
+    return NextResponse.json({ ok: true });
   }
 
   // A made-up test order from the store, to see one on the board: { shopifySample: true }

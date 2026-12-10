@@ -2,6 +2,7 @@ import { NextResponse, after } from "next/server";
 import { db, invoiceTotals } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
 import { runHousekeeping } from "@/lib/housekeeping";
+import { tickOutbox } from "@/lib/email/outbox.js";
 import { todayISO, shortDate } from "@/lib/dates";
 import { money } from "@/lib/payments/format.js";
 
@@ -132,6 +133,8 @@ export async function GET() {
   if (globalThis.__pfSchemaReady4) {
     // lazy fallback for the daily cron — throttled to once an hour across all users
     after(() => runHousekeeping(sql).catch((e) => console.error("housekeeping", e)));
+    // client emails that are waiting (a delivery note held for its photo, a retry): every few minutes at most
+    after(() => tickOutbox(sql).catch((e) => console.error("email tick", e)));
     const [myTasks, renewals, poReview, expiring] = await Promise.all([
       sql`SELECT COUNT(*) FILTER (WHERE due_date < ${__today}::date)::int AS overdue,
                  COUNT(*) FILTER (WHERE due_date = ${__today}::date)::int AS today

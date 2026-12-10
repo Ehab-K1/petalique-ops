@@ -4,6 +4,7 @@ import { hit } from "@/lib/security/ratelimit.js";
 import { clientInfo } from "@/lib/security/crypto.js";
 import { loadLink, linkContext, recordSignature, bookQuote, startCheckout } from "@/lib/payments/flow.js";
 import { cleanSignerName } from "@/lib/payments/math.js";
+import { queueAndSend } from "@/lib/email/outbox.js";
 
 /*
  * Public: a client signs a quote from its link. The deposit is worked out here
@@ -56,6 +57,10 @@ export async function POST(request, { params }) {
 
     if (state.depositDue <= 0) {
       await bookQuote(sql, inv.id);
+      await queueAndSend(sql, {
+        kind: "booked", to: inv.customer_email, toName: inv.customer_name, customerId: inv.customer_id,
+        invoiceId: inv.id, dedupeKey: `booked:${inv.id}`,
+      }, { origin: new URL(request.url).origin });
       return NextResponse.json({ ok: true, booked: true });
     }
     if (!abilities.cards) return NextResponse.json({ ok: true, signed: true });

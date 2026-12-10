@@ -6,6 +6,8 @@ import { getCrmSettings } from "@/lib/db";
 import { leadFromWebOrder } from "@/lib/crm";
 import { hit } from "@/lib/security/ratelimit.js";
 import { clientInfo } from "@/lib/security/crypto.js";
+import { queueAndSend, validEmail } from "@/lib/email/outbox.js";
+import { todayISO } from "@/lib/dates";
 
 // Public endpoint — no login required. This powers the shareable customer order form.
 export async function POST(request) {
@@ -151,6 +153,14 @@ export async function POST(request) {
       await leadFromWebOrder(sql, crm, rows[0].id, b);
     } catch (e) {
       console.error("web inquiry → CRM lead failed (order kept)", e);
+    }
+    // "We got your request" — one a day per address, so the form can't be used to flood an inbox
+    const email = String(b.email || "").trim().toLowerCase();
+    if (validEmail(email)) {
+      await queueAndSend(sql, {
+        kind: "inquiry", to: email, toName: String(b.customer_name).trim().slice(0, 120), customerId,
+        orderId: rows[0].id, dedupeKey: `inquiry:${email}:${todayISO()}`,
+      }, { origin: new URL(request.url).origin });
     }
     return NextResponse.json({ ok: true, id: rows[0].id });
   } catch (err) {

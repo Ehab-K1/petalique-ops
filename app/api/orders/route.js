@@ -5,6 +5,7 @@ import { logActivity } from "@/lib/activity";
 import { findOrCreateCustomer, syncOrderPayment } from "@/lib/sync";
 import { syncOppFromOrder, refreshCustomerCategory } from "@/lib/crm";
 import { userCan } from "@/lib/app-perms";
+import { afterHandover } from "@/lib/email/outbox.js";
 
 const STATUS_LABEL = {
   pending: "Pending", confirmed: "Confirmed", prepping: "Prepping",
@@ -107,6 +108,10 @@ export async function PATCH(request) {
     if (prev && prev.status !== b.status) {
       await logActivity(sql, user, "status", "order", id,
         `moved order #${id} (${prev.customer_name}) to ${STATUS_LABEL[b.status] || b.status}`);
+      // the client hears it arrived, and gets a review request the next morning
+      if (b.status === "delivered" || b.status === "picked_up") {
+        await afterHandover(sql, id, { origin: new URL(request.url).origin });
+      }
     }
   }
   if (b.payment_status !== undefined) {

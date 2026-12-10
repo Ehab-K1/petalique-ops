@@ -11,6 +11,7 @@ import { userCan } from "@/lib/app-perms";
 import { createOrderFromDocument, carryQuotePayments } from "@/lib/documents";
 import { fingerprint } from "@/lib/payments/math.js";
 import { closeOpenCheckouts } from "@/lib/payments/flow.js";
+import { getEmails, emailReadiness, queueAndSend, validEmail } from "@/lib/email/outbox.js";
 
 /* Keep a quote's sales deal in step: sent → Quote/Proposal Sent, accepted → won + order. */
 async function syncQuoteToDeal(sql, user, invoiceId) {
@@ -184,6 +185,48 @@ export async function PATCH(request) {
     if (inv?.order_id) await syncOrderPayment(sql, inv.order_id);
     await logActivity(sql, user, "restored", "invoice", parseInt(b.id, 10), `restored ${inv?.number || `invoice #${b.id}`}`);
     return NextResponse.json({ ok: true });
+  }
+
+  // "Email to client": the quote or invoice link, in the studio's words from Settings → Emails
+  if (b.email) {
+    if (!globalThis.__pfSchemaReady8) return NextResponse.json({ error: "Emails aren't ready yet. Try again in a minute." }, { status: 503 });
+    const id = parseInt(b.id, 10);
+    const [inv] = await sql`SELECT * FROM invoices WHERE id = ${id} AND deleted_at IS NULL`;
+    if (!inv) return NextResponse.json({ error: "This document is gone." }, { status: 404 });
+    const what = inv.kind === "quote" ? "quote" : "invoice";
+    if (!validEmail(inv.customer_email)) {
+      return NextResponse.json({ error: `Add the client's email address to the ${what} first (Edit).` }, { status: 400 });
+    }
+    if (["void", "declined"].includes(inv.status)) return NextResponse.json({ error: `This ${what} is closed.` }, { status: 409 });
+    if (inv.kind === "quote" && inv.status === "accepted") {
+      return NextResponse.json({ error: "This quote is already accepted. The client got the booking email when they booked." }, { status: 409 });
+    }
+    const settings = await getEmails(sql);
+    const ready = emailReadiness(settings);
+    if (!ready.ready) {
+      const why = !ready.key ? "Client emails aren't connected yet (the Resend key isn't in Vercel)."
+        : !ready.from ? "Add the address emails come from in Settings → Emails."
+        : "Client emails are switched off in Settings → Emails.";
+      return NextResponse.json({ error: why, setup: true }, { status: 409 });
+    }
+    const kind = inv.kind === "quote" ? "quote_sent" : "invoice_sent";
+    if (settings.off.includes(kind)) return NextResponse.json({ error: `The “${what} sent” email is switched off in Settings → Emails.`, setup: true }, { status: 409 });
+    // a double tap sends once
+    const r = await queueAndSend(sql, {
+      kind, to: inv.customer_email, toName: inv.customer_name, customerId: inv.customer_id, invoiceId: inv.id,
+      dedupeKey: `send:${inv.id}:${Math.floor(Date.now() / 60000)}`, createdBy: user.id,
+    }, { origin: new URL(request.url).origin, wait: true });
+    if (!r.id) return NextResponse.json({ error: "It went out a moment ago. Wait a minute to send it again." }, { status: 409 });
+    if (!r.sent) {
+      const [row] = await sql`SELECT status, error FROM email_outbox WHERE id = ${r.id}`;
+      return NextResponse.json({ error: `The email didn't go out. ${row?.error || "Try again in a minute."}`, status: row?.status }, { status: 502 });
+    }
+    if (inv.status === "draft") {
+      await sql`UPDATE invoices SET status = 'sent' WHERE id = ${id} AND status = 'draft'`;
+      await syncQuoteToDeal(sql, user, id);
+    }
+    await logActivity(sql, user, "emailed", "invoice", id, `emailed ${inv.number} to ${inv.customer_email}`);
+    return NextResponse.json({ ok: true, sent: true, to: inv.customer_email });
   }
 
   if (b.status !== undefined) {

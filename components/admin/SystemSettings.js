@@ -64,6 +64,7 @@ export default function SystemSettings({ health }) {
               {c.action === "privacy" && <Link className="btn btn-ghost btn-sm" href="/settings?tab=privacy">Name someone</Link>}
               {c.action === "payments" && <Link className="btn btn-ghost btn-sm" href="/settings?tab=payments">Open Payments</Link>}
               {c.action === "store" && <Link className="btn btn-ghost btn-sm" href="/settings?tab=store">Open Online store</Link>}
+              {c.action === "emails" && <Link className="btn btn-ghost btn-sm" href="/settings?tab=emails">Open Emails</Link>}
             </li>
           ))}
         </ul>

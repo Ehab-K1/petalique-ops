@@ -127,6 +127,7 @@ export default async function PublicInvoicePage({ params, searchParams }) {
         {phase === "sign" && <a className="doc-jump" href="#sign">Ready to book? Sign at the bottom of the quote</a>}
         {phase === "pay" && <a className="doc-jump" href="#sign">Signed. Pay the deposit at the bottom to hold your date</a>}
         {phase === "pay_balance" && <a className="doc-jump" href="#pay">Pay this invoice by card at the bottom</a>}
+        {phase === "booked" && act?.state.canPayBalance && <a className="doc-jump" href="#pay">Pay the balance by card at the bottom</a>}
         <span className="spacer" />
         <PrintButton />
       </div>
@@ -283,6 +284,10 @@ export default async function PublicInvoicePage({ params, searchParams }) {
             needsResign={act.state.needsResign}
             notice={act.notice}
             paidText={act.paidText}
+            paid={act.state.paid}
+            balanceDue={act.state.balanceDue ? fmtDateLong(act.state.balanceDue) : ""}
+            canPayBalance={act.state.canPayBalance}
+            invoiceExists={!!act.state.invoiceExists}
           />
         )}
 

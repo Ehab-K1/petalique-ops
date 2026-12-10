@@ -54,6 +54,7 @@ function ChangesForm({ token, business, onDone }) {
 export default function DocActions({
   token, phase, fingerprint, deposit = 0, depositDue = null, balance = 0, cards = false, business = "the studio",
   hasTerms = false, needsResign = false, notice = "", paidText = "",
+  paid = 0, balanceDue = "", canPayBalance = false, invoiceExists = false,
 }) {
   const router = useRouter();
   const [name, setName] = useState("");
@@ -98,7 +99,7 @@ export default function DocActions({
   // what's still owed on the deposit (less than the deposit when part was paid on an earlier version)
   const due = depositDue == null ? deposit : depositDue;
   const partly = due > 0 && due < deposit - 0.004;
-  const cancelled = notice === "cancelled" && (phase === "pay" || phase === "pay_balance");
+  const cancelled = notice === "cancelled" && (phase === "pay" || phase === "pay_balance" || (phase === "booked" && canPayBalance));
   const cancelledLine = cancelled && <p className="doc-act-note">Payment cancelled. Nothing was charged.</p>;
   const errorLine = error && (
     <p className="doc-act-error" role="alert">
@@ -186,12 +187,41 @@ export default function DocActions({
   }
 
   if (phase === "booked") {
+    const owing = balance > 0.004;
+    const paidLine = paid > 0.004 ? ` ${money(paid)} paid so far.` : paidText ? ` ${paidText}` : "";
+    const dueWords = balanceDue ? `due by ${balanceDue}` : "due closer to the date";
+    if (!owing || invoiceExists) {
+      return (
+        <section className="doc-act doc-act-booked no-print" aria-live="polite">
+          <h3 className="doc-act-title">{owing ? "Booked" : paid > 0.004 ? "Booked and paid in full" : "Booked"}</h3>
+          <p className="doc-act-lede">
+            {notice === "paid" ? "Thank you. " : ""}Your date is held.
+            {owing ? " The balance is on your invoice from " + business + "." : paid > 0.004 ? " Nothing more to pay." : ""}
+          </p>
+        </section>
+      );
+    }
     return (
-      <section className="doc-act doc-act-booked no-print" aria-live="polite">
+      <section className={"doc-act no-print" + (canPayBalance ? "" : " doc-act-booked")} id="pay" aria-live="polite">
         <h3 className="doc-act-title">Booked</h3>
-        <p className="doc-act-lede">
-          {notice === "paid" ? "Thank you. " : ""}Your date is held.{paidText ? ` ${paidText}` : ""}
-        </p>
+        <p className="doc-act-lede">{notice === "paid" ? "Thank you. " : ""}Your date is held.{paidLine}</p>
+        <div className="doc-balance">
+          <span>Balance</span>
+          <strong>{money(balance)}</strong>
+          <span className="doc-balance-due">{dueWords}</span>
+        </div>
+        {canPayBalance ? (
+          <>
+            {cancelledLine}
+            {errorLine}
+            <div className="doc-act-foot">
+              <button className="btn doc-act-main" type="button" onClick={pay} disabled={busy}>{busy ? "Opening the card page…" : `Pay the ${money(balance)} balance`}</button>
+            </div>
+            <p className="doc-act-fine">You pay on Stripe's secure page. Your card number never reaches {business}.</p>
+          </>
+        ) : (
+          <p className="doc-act-fine">{business} will be in touch about paying the balance.</p>
+        )}
       </section>
     );
   }

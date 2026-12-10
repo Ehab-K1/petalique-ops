@@ -3,6 +3,7 @@ import { requireUser } from "@/lib/auth";
 import { db, getBusiness } from "@/lib/db";
 import InvoicesClient from "@/components/InvoicesClient";
 import { todayISO } from "@/lib/dates";
+import { getEmails, emailReadiness } from "@/lib/email/outbox.js";
 
 export const dynamic = "force-dynamic";
 
@@ -84,6 +85,25 @@ export default async function InvoicesPage({ searchParams }) {
     ORDER BY delivery_date DESC LIMIT 200`;
   const business = await getBusiness(sql);
 
+  // v8: the last email about each document, and whether emails can go out at all
+  let emailReady = false;
+  if (globalThis.__pfSchemaReady8) {
+    try {
+      emailReady = emailReadiness(await getEmails(sql)).ready;
+      const ids = invoices.map((i) => i.id);
+      const last = ids.length ? await sql`SELECT DISTINCT ON (invoice_id) invoice_id, kind, status, error, sent_at
+        FROM email_outbox WHERE invoice_id = ANY(${ids}::int[]) AND NOT (payload ? 'test')
+        ORDER BY invoice_id, id DESC` : [];
+      const byId = new Map(last.map((r) => [r.invoice_id, r]));
+      for (const inv of invoices) {
+        const e = byId.get(inv.id);
+        if (e) inv.last_email = { kind: e.kind, status: e.status === "sending" ? "queued" : e.status, error: e.error, sent_at: e.sent_at };
+      }
+    } catch (err) {
+      console.error("document emails", err);
+    }
+  }
+
   const plain = (rows) => JSON.parse(JSON.stringify(rows));
 
   return (
@@ -103,6 +123,7 @@ export default async function InvoicesPage({ searchParams }) {
           defaultTax={Number(business.tax_rate) || 0}
           termsDays={Number(business.payment_terms_days) || 0}
           quoteDays={Number(business.quote_valid_days) || 0}
+          emailReady={emailReady}
         />
       </div>
     </>

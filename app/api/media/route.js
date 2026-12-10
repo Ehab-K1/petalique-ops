@@ -5,6 +5,7 @@ import {
   MEDIA_KINDS, KIND_LABELS, MAX_THUMB_BYTES, decodeImage, newMediaToken, mediaOut,
   entityExists, canSeeMedia, listMedia,
 } from "@/lib/media";
+import { photoArrived } from "@/lib/email/outbox.js";
 
 export const dynamic = "force-dynamic";
 
@@ -75,6 +76,8 @@ export const POST = route(async ({ sql, user, crm, body }) => {
   } else {
     const where = entity === "order" ? "" : ` to ${NOUN[entity]} #${entityId}`;
     await logActivity(sql, user, "added", entity, entityId, `added ${article(label)} ${label} photo${where}`, { media_id: row.id, kind });
+    // a delivery note held for this photo goes now, with the photo in it
+    if (entity === "order" && kind === "delivery") await photoArrived(sql, entityId);
   }
   return { item: mediaOut(row) };
 });

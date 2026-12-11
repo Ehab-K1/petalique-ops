@@ -483,7 +483,7 @@ export function HstView({ d, P, business }) {
       </div>
 
       <div className="kpis report-figs">
-        <Figure label="Sales on invoices, before tax" value={money0(h.salesInvoiced)} note="return line 101" />
+        <Figure label={h.store?.orders ? "Sales on invoices and the store, before tax" : "Sales on invoices, before tax"} value={money0(h.salesInvoiced)} note="return line 101" />
         <Figure label="HST you charged" value={money(h.collected)} note="line 103" />
         <Figure label="HST you paid on expenses" value={money(h.itc)} note="line 106, input tax credits" />
         <Figure label={owing ? "HST to send" : "HST coming back"} value={money(Math.abs(h.net))} tone={owing ? undefined : "good"} note="line 109" />
@@ -513,7 +513,7 @@ export function HstView({ d, P, business }) {
 
       <div className="grid grid-2" style={{ alignItems: "start" }}>
         <Section title="HST charged, by invoice">
-          {h.invoices.length === 0 ? <div className="empty" style={{ padding: "18px 0" }}>No invoices issued in this period.</div> : (
+          {h.invoices.length === 0 && !h.store?.orders ? <div className="empty" style={{ padding: "18px 0" }}>No invoices issued in this period.</div> : (
             <div className="table-wrap">
               <table className="dtable compact">
                 <thead><tr><th>Invoice</th><th>Date</th><th className="num">Before tax</th><th className="num">HST</th></tr></thead>
@@ -521,6 +521,9 @@ export function HstView({ d, P, business }) {
                   {h.invoices.map((i) => (
                     <tr key={i.id}><td><strong>{i.number}</strong><div className="sub">{i.customer}</div></td><td>{fmtDate(i.date)}</td><td className="num">{money(i.net)}</td><td className="num">{money(i.tax)}</td></tr>
                   ))}
+                  {h.store?.orders > 0 && (
+                    <tr><td><strong>Online store</strong><div className="sub">{plural(h.store.orders, "order")}, tax from checkout</div></td><td>{P.label}</td><td className="num">{money(h.store.net)}</td><td className="num">{money(h.store.tax)}</td></tr>
+                  )}
                 </tbody>
                 <tfoot><tr><th colSpan={2}>Total</th><td className="num"><strong>{money(h.salesInvoiced)}</strong></td><td className="num"><strong>{money(h.collected)}</strong></td></tr></tfoot>
               </table>
@@ -548,7 +551,7 @@ export function HstView({ d, P, business }) {
       </div>
 
       <HowCounted>
-        <p>HST charged comes from invoices issued in the period (not drafts or voided ones). HST paid is what was entered on each expense. These figures are a starting point for your return — check them with your accountant before you file.</p>
+        <p>HST charged comes from invoices issued in the period (not drafts or voided ones) and from online store orders placed in the period, as the store worked it out at checkout, after refunds; test orders are left out. HST paid is what was entered on each expense. These figures are a starting point for your return — check them with your accountant before you file.</p>
       </HowCounted>
     </>
   );

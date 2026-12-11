@@ -5,6 +5,7 @@ import { logActivity } from "@/lib/activity";
 import { findOrCreateCustomer, syncOrderPayment } from "@/lib/sync";
 import { syncOppFromOrder, refreshCustomerCategory } from "@/lib/crm";
 import { userCan } from "@/lib/app-perms";
+import { afterHandover } from "@/lib/email/outbox.js";
 
 const STATUS_LABEL = {
   pending: "Pending", confirmed: "Confirmed", prepping: "Prepping",
@@ -52,6 +53,7 @@ export async function POST(request) {
             ${"staff"})
     RETURNING id`;
   const id = rows[0].id;
+  if (globalThis.__pfSchemaReady8) await saveGiftDetails(sql, id, b);
   try { if (globalThis.__pfSchemaReady4) await refreshCustomerCategory(sql, customerId); } catch {}
   await logActivity(sql, user, "created", "order", id,
     `created order #${id} — ${String(b.customer_name).trim()}, ${b.delivery_date}`);
@@ -59,6 +61,16 @@ export async function POST(request) {
 }
 
 const DONE_STATUSES = ["delivered", "picked_up"];
+
+/* Recipient and card message: who the flowers are for and what the card says. */
+async function saveGiftDetails(sql, id, b) {
+  if (b.recipient_name === undefined && b.recipient_phone === undefined && b.card_message === undefined) return;
+  await sql`UPDATE orders SET
+      recipient_name = ${String(b.recipient_name ?? "").trim().slice(0, 120)},
+      recipient_phone = ${String(b.recipient_phone ?? "").trim().slice(0, 40)},
+      card_message = ${String(b.card_message ?? "").replace(/\r\n/g, "\n").trim().slice(0, 500)}
+    WHERE id = ${id}`;
+}
 
 export async function PATCH(request) {
   const user = await getSessionUser();
@@ -96,12 +108,21 @@ export async function PATCH(request) {
     if (prev && prev.status !== b.status) {
       await logActivity(sql, user, "status", "order", id,
         `moved order #${id} (${prev.customer_name}) to ${STATUS_LABEL[b.status] || b.status}`);
+      // the client hears it arrived, and gets a review request the next morning
+      if (b.status === "delivered" || b.status === "picked_up") {
+        await afterHandover(sql, id, { origin: new URL(request.url).origin });
+      }
     }
   }
   if (b.payment_status !== undefined) {
     await sql`UPDATE orders SET payment_status = ${b.payment_status}, updated_at = now() WHERE id = ${id}`;
     await logActivity(sql, user, "payment_status", "order", id,
       `marked order #${id} ${b.payment_status}`);
+  }
+  // "Checked": someone looked at what the store order needed and dealt with it
+  if (b.clearCheck && globalThis.__pfSchemaReady8) {
+    const [o] = await sql`UPDATE orders SET needs_check = '', updated_at = now() WHERE id = ${id} AND needs_check <> '' RETURNING needs_check`;
+    if (o) await logActivity(sql, user, "updated", "order", id, `marked order #${id} as checked`);
   }
   if (b.assigned_user_id !== undefined) {
     const v = b.assigned_user_id === null || b.assigned_user_id === "" ? null : parseInt(b.assigned_user_id, 10);
@@ -133,6 +154,7 @@ export async function PATCH(request) {
       occasion = ${String(b.occasion || "").trim()},
       updated_at = now()
       WHERE id = ${id}`;
+    if (globalThis.__pfSchemaReady8) await saveGiftDetails(sql, id, b);
     // total may have changed — re-derive payment status from real payments
     await syncOrderPayment(sql, id);
     await logActivity(sql, user, "updated", "order", id,

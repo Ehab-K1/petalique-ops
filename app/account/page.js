@@ -5,6 +5,7 @@ import AccountClient from "@/components/AccountClient";
 import { getSecurity, requires2fa } from "@/lib/security/policy.js";
 import { listSessions } from "@/lib/security/sessions.js";
 import { timeAgo, stamp, deviceLabel } from "@/lib/when";
+import { headers } from "next/headers";
 
 export const dynamic = "force-dynamic";
 
@@ -31,12 +32,25 @@ export default async function AccountPage() {
   ]);
   const me = rows[0] || {};
   const now = Date.now();
+  // v8: the person's private calendar link
+  let calendar = null;
+  if (globalThis.__pfSchemaReady8) {
+    const [c] = await sql`SELECT calendar_token FROM users WHERE id = ${user.id}`;
+    let base = String(process.env.APP_URL || "").replace(/\/+$/, "");
+    if (!/^https?:\/\//.test(base)) {
+      const h = await headers();
+      const host = h.get("x-forwarded-host") || h.get("host") || "localhost:3000";
+      base = `${h.get("x-forwarded-proto") || (host.startsWith("localhost") ? "http" : "https")}://${host}`;
+    }
+    calendar = { token: c?.calendar_token || "", base };
+  }
 
   return (
     <>
       <Nav user={user} />
       <div className="page admin-page account-page">
         <AccountClient
+          calendar={calendar}
           user={{ name: user.name, email: user.email, role: user.role }}
           twoStep={{
             on: !!me.totp_enabled_at,

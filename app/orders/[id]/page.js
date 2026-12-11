@@ -5,6 +5,7 @@ import { requireUser } from "@/lib/auth";
 import { db, invoiceTotals, getBusiness } from "@/lib/db";
 import { listMedia } from "@/lib/media";
 import OrderDetail from "@/components/OrderDetail";
+import { getShopify, adminOrderUrl } from "@/lib/shopify/sync.js";
 
 export const dynamic = "force-dynamic";
 
@@ -62,7 +63,20 @@ export default async function OrderDetailPage({ params }) {
     sql`SELECT id, name, phone, email, type FROM customers WHERE deleted_at IS NULL ORDER BY name ASC`,
     sql`SELECT id, name FROM users ORDER BY name ASC`,
   ]);
-  const [photos, business] = await Promise.all([listMedia(sql, "order", id), getBusiness(sql)]);
+  const [photos, business, store] = await Promise.all([
+    listMedia(sql, "order", id), getBusiness(sql),
+    order.external_ref ? getShopify(sql) : Promise.resolve(null),
+  ]);
+  const storeUrl = store ? adminOrderUrl(store.shop, order.external_ref) : "";
+  // the delivery run this order is on (v8)
+  let run = null;
+  if (globalThis.__pfSchemaReady8) {
+    try {
+      [run] = await sql`SELECT r.id, r.name, r.courier_name, r.run_date::text AS run_date, s.status, s.reason, s.note, s.done_at
+        FROM delivery_stops s JOIN delivery_runs r ON r.id = s.run_id
+        WHERE s.order_id = ${id} AND r.deleted_at IS NULL ORDER BY s.id DESC LIMIT 1`;
+    } catch { run = null; }
+  }
 
   const paid = payments.reduce((s, p) => s + Number(p.amount || 0), 0);
   const invoicesWithTotals = invoices.map((inv) => ({
@@ -78,6 +92,8 @@ export default async function OrderDetailPage({ params }) {
       <div className="page">
         <OrderDetail
           canDelete={user.perms?.["records.delete"] !== false}
+          storeUrl={storeUrl}
+          run={run ? plain(run) : null}
           order={plain(order)}
           payments={plain(payments)}
           invoices={plain(invoicesWithTotals)}

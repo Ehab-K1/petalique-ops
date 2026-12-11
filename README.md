@@ -1,8 +1,52 @@
-# Petalique Ops — Studio OS (v6)
+# Petalique Ops — Studio OS (v8)
 
 The operations system for Petalique Flora: a connected CRM, order pipeline, invoicing,
 payments ledger, inventory, reporting, and a public order form — in one Next.js app.
 Runs on free tiers: **Vercel** (hosting) + **Neon** (Postgres).
+
+## What v8 added: the work competitors had done for them
+
+Five pieces built on v7's signing and payments, each off or empty until you set it up.
+
+- **Store orders on the board.** Shopify's order webhooks (creation, update, cancellation)
+  call `/api/webhooks/shopify`; each order lands on the board once (matched by its Shopify
+  id), with the recipient, card message and delivery details, and printable enclosure
+  cards, and stays up to date when it's paid, edited or cancelled. Needs the three
+  webhooks in Shopify, `SHOPIFY_WEBHOOK_SECRET` in Vercel, and the switch in Settings →
+  Online store.
+- **Emails to clients.** Quote and invoice sent, booked, payment received, balance
+  reminders before, on and after the due date, request received, delivered (with the door
+  photo) and a review request, each with wording you can change. Sent through Resend,
+  queued in `email_outbox` so nothing goes twice, with an unsubscribe link and your mailing
+  address for CASL. Off until Settings → Emails is switched on, which needs
+  `RESEND_API_KEY` in Vercel and an address to send from. A booking's balance falls due
+  a set number of days before the event (Settings → Payments).
+- **Courier runs.** Orders → Plan delivery runs groups a day's deliveries by area, in
+  route order, and gives each run a private link (`/r/…`) that works on the courier's
+  phone without an account: start, delivered with a photo, or not delivered with a reason.
+  No prices or card messages on it; the link stops working two days after the run.
+- **Rentals and date limits.** Pieces you lend out (the Bloom Bar, the canopy) are held
+  by open quotes and booked by signed ones, with days blocked around each booking, so a
+  quote warns when a piece isn't free and signing refuses a clash. Date limits cap the
+  work per day, weekend, week or month; quotes warn and Today shows dates that are full.
+  Your account has a calendar link (`.ics`) for Google or Apple Calendar.
+- **Recipes and real costs.** Inventory → Recipes & costs: what goes into each product,
+  freight and customs spread over each shipment's stems, a margin warning on quotes
+  while you write them (never on the client's copy), and the Planner's list of stems to
+  buy for the next two weeks of booked orders, in whole bunches. The fill-in sheet
+  pastes in tab by tab.
+
+The daily job now also sends balance reminders and review requests; Vercel runs it
+at 14:00 UTC (9 or 10 a.m. in Toronto), and open pages nudge the email queue every
+five minutes. Settings → System shows whether the store and email connections are
+in place, and Settings → Data & backup includes the new tables.
+
+## Online signing and card payments (v7)
+
+Clients sign a quote from its link and pay the deposit by card through Stripe
+Checkout; the order books itself when the deposit is paid, and invoice links take
+the balance the same way. Off until turned on in Settings → Payments. Setup, how
+payments are confirmed, and test mode: **[PAYMENTS.md](PAYMENTS.md)**.
 
 ## Security and privacy (v6)
 
@@ -129,10 +173,12 @@ invoices and payments (nothing is entered twice).
 
 - Schema changes are additive and run once per schema version (`lib/crm-schema.js`,
   `CRM_SCHEMA_VERSION`). Bump the version when adding to it.
-- Daily upkeep (`/api/cron/daily`, see `vercel.json`): occasion reminders, renewals,
-  recurring POs, overdue PO payments, seasonal campaign prompts. It also runs lazily at
-  most once an hour while the app is open. Set `CRON_SECRET` in Vercel.
-- Nothing is ever sent to customers automatically — cadences create tasks and drafts.
+- Daily upkeep (`/api/cron/daily`, see `vercel.json`, 14:00 UTC): occasion reminders,
+  renewals, recurring POs, overdue PO payments, seasonal campaign prompts, balance
+  reminders, review requests and expired rental holds. It also runs lazily at most once
+  an hour while the app is open. Set `CRON_SECRET` in Vercel.
+- Nothing goes to clients until Settings → Emails is switched on (v8); after that, only
+  the kinds left on there. Sales cadences still create tasks and drafts, never emails.
 - Tests: `npm test` (pricing, dates, CSV, permissions). End-to-end against a local
   database: `scripts/neon-local.mjs` + `npm run test:e2e`.
 
@@ -197,6 +243,11 @@ ADMIN_EMAIL=owner@petalique.com    # first-boot admin (only used on empty DB)
 ADMIN_PASSWORD=<something strong>
 CRON_SECRET=<long random string>   # locks the daily upkeep endpoint to Vercel's scheduler
 ANTHROPIC_API_KEY=...              # optional: read business cards from a photo
+STRIPE_SECRET_KEY=sk_test_...      # optional: card payments (sk_live_ on Production only)
+STRIPE_WEBHOOK_SECRET=whsec_...    # with card payments: Stripe's signing secret for /api/webhooks/stripe
+APP_URL=https://...                # optional: the address links in emails and card pages use
+SHOPIFY_WEBHOOK_SECRET=...         # optional: the signing key of the store's order webhooks
+RESEND_API_KEY=re_...              # optional: emails to clients (Settings → Emails)
 # RESET_2FA_FOR=you@example.com    # emergency only: see "Locked out" in SECURITY.md
 ```
 

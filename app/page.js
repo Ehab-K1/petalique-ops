@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { StatusPill, FreshMeter, money, RevExpChart, Donut, Leaderboard } from "@/components/ui";
 import { CountUp } from "@/components/client";
 import { todayISO, addDays } from "@/lib/dates";
+import { upcomingLimits } from "@/lib/capacity.js";
 
 export const dynamic = "force-dynamic";
 
@@ -202,6 +203,25 @@ export default async function Dashboard() {
         ? `One order finished in ${monthName}, but it has no price on it yet.`
         : `${cap(count(doneMonth, "order", "orders"))} finished in ${monthName}, but none has a price yet.`;
 
+  // v8: what's filling up in the next two weeks, and rentals to send out or chase back
+  let limitsFull = [];
+  let rentalsOut = [];
+  let rentalsLate = [];
+  if (globalThis.__pfSchemaReady8) {
+    try {
+      limitsFull = (await upcomingLimits(sql, 14)).filter((u) => u.full || u.over).slice(0, 3);
+      [rentalsOut, rentalsLate] = await Promise.all([
+        sql`SELECT b.quantity, r.name FROM rental_bookings b JOIN rental_items r ON r.id = b.item_id
+            WHERE b.status = 'booked' AND b.start_date <= ${addDays(__today, 1)}::date`,
+        sql`SELECT b.quantity, r.name, b.end_date::text AS end_date FROM rental_bookings b JOIN rental_items r ON r.id = b.item_id
+            WHERE b.status = 'out' AND b.end_date < ${__today}::date ORDER BY b.end_date`,
+      ]);
+    } catch (e) {
+      console.error("today: limits and rentals", e);
+    }
+  }
+  const rentalWords = (rows) => rows.slice(0, 2).map((r) => `${r.quantity > 1 ? `${r.quantity} × ` : ""}${r.name}`).join(", ") + (rows.length > 2 ? ` and ${rows.length - 2} more` : "");
+
   // the thread: orders for the coming week + follow-ups due now, grouped by day
   const days = [];
   const push = (key, item) => {
@@ -228,8 +248,29 @@ export default async function Dashboard() {
           </p>
         </header>
 
-        {(newInquiries[0].c > 0 || aging[0].c > 0) && (
+        {(newInquiries[0].c > 0 || aging[0].c > 0 || limitsFull.length > 0 || rentalsOut.length > 0 || rentalsLate.length > 0) && (
           <div className="notices">
+            {limitsFull.map((u) => (
+              <Link key={`${u.id}-${u.start}`} href={user.role === "admin" ? "/settings?tab=limits" : "/orders?layout=calendar"} className={"notice" + (u.over ? " warn" : "")}>
+                <span className="notice-dot" />
+                <span><strong>{u.when}</strong> {u.over ? "is over your limit" : "is full"}: {u.used} of {u.max} {u.label.toLowerCase()}</span>
+                <span className="notice-go">{user.role === "admin" ? "See limits" : "Open the calendar"}</span>
+              </Link>
+            ))}
+            {rentalsLate.length > 0 && (
+              <Link href="/inventory?tab=rentals" className="notice warn">
+                <span className="notice-dot" />
+                <span><strong>{rentalWords(rentalsLate)}</strong> should be back by now</span>
+                <span className="notice-go">Open rentals</span>
+              </Link>
+            )}
+            {rentalsOut.length > 0 && (
+              <Link href="/inventory?tab=rentals" className="notice">
+                <span className="notice-dot" />
+                <span><strong>{rentalWords(rentalsOut)}</strong> {rentalsOut.length === 1 && rentalsOut[0].quantity === 1 ? "goes" : "go"} out by tomorrow</span>
+                <span className="notice-go">Open rentals</span>
+              </Link>
+            )}
             {newInquiries[0].c > 0 && (
               <Link href="/orders?filter=webform" className="notice">
                 <span className="notice-dot" />

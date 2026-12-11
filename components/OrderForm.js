@@ -30,6 +30,7 @@ export function blankOrder(presetCustomer) {
     delivery_date: localDateISO(),
     delivery_time: "", address: "", payment_status: "unpaid", total: "", notes: "",
     fulfillment_type: "delivery", assigned_user_id: "", occasion: "",
+    recipient_name: "", recipient_phone: "", card_message: "",
   };
 }
 
@@ -50,6 +51,9 @@ export function orderToForm(o) {
     fulfillment_type: o.fulfillment_type || "delivery",
     assigned_user_id: o.assigned_user_id || "",
     occasion: o.occasion || "",
+    recipient_name: o.recipient_name || "",
+    recipient_phone: o.recipient_phone || "",
+    card_message: o.card_message || "",
   };
 }
 
@@ -162,12 +166,32 @@ export default function OrderForm({ initial, editingId, customers = [], users = 
         </label>
       </div>
       {form.fulfillment_type === "delivery" && (
-        <label className="field">
-          <span>Delivery address</span>
-          <input value={form.address}
-            onChange={(e) => setForm({ ...form, address: e.target.value })} />
-        </label>
+        <>
+          <label className="field">
+            <span>Delivery address</span>
+            <input value={form.address}
+              onChange={(e) => setForm({ ...form, address: e.target.value })} />
+          </label>
+          <div className="form-grid-2">
+            <label className="field">
+              <span>Recipient, if not the customer</span>
+              <input value={form.recipient_name} maxLength={120}
+                onChange={(e) => setForm({ ...form, recipient_name: e.target.value })} />
+            </label>
+            <label className="field">
+              <span>Recipient's phone, optional</span>
+              <input value={form.recipient_phone} maxLength={40}
+                onChange={(e) => setForm({ ...form, recipient_phone: e.target.value })} />
+            </label>
+          </div>
+        </>
       )}
+      <label className="field">
+        <span>Card message, optional</span>
+        <textarea rows={2} value={form.card_message} maxLength={500}
+          onChange={(e) => setForm({ ...form, card_message: e.target.value })}
+          placeholder="Printed on the card with the flowers" />
+      </label>
       <div className="form-grid-2">
         <label className="field">
           <span>Total price, optional</span>

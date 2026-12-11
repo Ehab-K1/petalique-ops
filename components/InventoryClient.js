@@ -74,7 +74,7 @@ export default function InventoryClient({ batches, openOrders, photos = {}, canD
     setForm({
       variety: item.variety || "",
       quantity: item.quantity ?? "",
-      unit_cost: item.unit_cost ?? "",
+      unit_cost: (item.shipment_id ? item.farm_unit_cost : item.unit_cost) ?? "",
       intake_date: String(item.intake_date).slice(0, 10),
       source: item.source || "",
     });
@@ -104,9 +104,10 @@ export default function InventoryClient({ batches, openOrders, photos = {}, canD
             onChange={(e) => setForm({ ...form, quantity: e.target.value })} required />
         </label>
         <label className="field">
-          <span>Cost per stem, optional</span>
+          <span>{editing?.shipment_id ? "Farm price per stem" : "Cost per stem, optional"}</span>
           <input type="number" step="0.01" min="0" value={form.unit_cost}
             onChange={(e) => setForm({ ...form, unit_cost: e.target.value })} placeholder="1.20" />
+          {editing?.shipment_id ? <span className="field-hint">Its shipment's freight and customs are added on top.</span> : null}
         </label>
       </div>
       <div className="form-grid-2">
@@ -191,6 +192,7 @@ export default function InventoryClient({ batches, openOrders, photos = {}, canD
                           In {fmtDate(item.intake_date)}
                           {item.source ? `, from ${item.source}` : ""}
                           {item.unit_cost != null ? `, ${money(item.unit_cost)} a stem` : ""}
+                          {item.shipment_id && item.unit_cost != null ? " landed" : ""}
                         </div>
                         </span>
                         </span>

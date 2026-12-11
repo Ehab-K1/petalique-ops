@@ -8,6 +8,7 @@ import { fmtDate, fmtDateLong, money, StatusPill, localDateISO } from "./ui";
 import { Modal, toast, toastUndo } from "./client";
 import OrderForm, { orderToForm } from "./OrderForm";
 import Photos from "./Photos";
+import { reasonLabel } from "@/lib/runs-shared.js";
 
 const ORDER_PHOTO_KINDS = [
   ["reference", "What they asked for"],
@@ -24,7 +25,7 @@ const PICKUP_PATH = [
   ["ready_for_pickup", "Ready for pickup"], ["picked_up", "Picked up"],
 ];
 const METHODS = [["cash", "Cash"], ["e_transfer", "E-transfer"], ["card", "Card"], ["paypal", "PayPal"], ["other", "Other"]];
-const methodLabel = (m) => (METHODS.find(([v]) => v === m) || [])[1] || m;
+const methodLabel = (m) => (m === "shopify" ? "Online store" : (METHODS.find(([v]) => v === m) || [])[1] || m);
 
 function timeAgo(ts) {
   const t = new Date(ts).getTime();
@@ -39,7 +40,7 @@ function timeAgo(ts) {
   return new Date(ts).toLocaleDateString("en-CA", { month: "short", day: "numeric" });
 }
 
-export default function OrderDetail({ order, payments, invoices, activity, customer, customers, users, paid, photos = [], businessName = "", canDelete = true }) {
+export default function OrderDetail({ order, payments, invoices, activity, customer, customers, users, paid, photos = [], businessName = "", canDelete = true, storeUrl = "", run = null }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [payOpen, setPayOpen] = useState(false);
@@ -147,6 +148,9 @@ export default function OrderDetail({ order, payments, invoices, activity, custo
             {order.occasion && <span>{order.occasion}</span>}
             {order.source === "webform" && <span className="pill pill-gold">Came in from the order form</span>}
             {order.source === "invoice" && <span className="pill pill-gold">Made from an invoice</span>}
+            {order.source === "shopify" && (storeUrl
+              ? <a className="pill pill-gray" href={storeUrl} target="_blank" rel="noreferrer">Online store {order.external_name}</a>
+              : <span className="pill pill-gray">Online store {order.external_name}</span>)}
             {order.opportunity_id && <Link href={`/crm/opportunities/${order.opportunity_id}`} className="pill pill-red">Sales deal</Link>}
             {order.po_id && <Link href={`/crm/po/${order.po_id}`} className="pill pill-red">Purchase order</Link>}
           </div>
@@ -162,6 +166,13 @@ export default function OrderDetail({ order, payments, invoices, activity, custo
           <MoreMenu label="More for this order" items={[canDelete && { label: "Delete order", danger: true, onClick: removeOrder }]} />
         </div>
       </div>
+
+      {order.needs_check && !cancelled && (
+        <div className="notice-line check-line" role="status">
+          <span>{order.needs_check}</span>
+          <button className="btn btn-sm" type="button" onClick={() => api("PATCH", { id: order.id, clearCheck: true }, "Marked as checked")}>Mark as checked</button>
+        </div>
+      )}
 
       {/* status pipeline — click any step to move the order there (backwards too) */}
       <div className="card" style={{ marginBottom: 14 }}>
@@ -191,6 +202,13 @@ export default function OrderDetail({ order, payments, invoices, activity, custo
             {order.product_types && <div className="row-sub">Products: {order.product_types}{order.quantity ? ` · Qty: ${order.quantity}` : ""}</div>}
             {order.addons && <div className="row-sub">Add-ons: {order.addons}</div>}
             {!isPickup && order.address && <div className="row-sub">Address: {order.address}</div>}
+            {!isPickup && run && (
+              <div className="row-sub">
+                On <Link className="link-green" href={`/orders/runs?date=${String(run.run_date).slice(0, 10)}`}>{run.name}</Link>
+                {run.courier_name ? ` with ${run.courier_name}` : ""}
+                {run.status === "failed" ? ` · couldn't deliver: ${reasonLabel(run.reason)}${run.note ? ` (“${run.note}”)` : ""}` : ""}
+              </div>
+            )}
             {order.phone && <div className="row-sub">Phone: {order.phone}{order.preferred_contact ? ` · prefers ${order.preferred_contact}` : ""}</div>}
             {order.email && <div className="row-sub">Email: {order.email}</div>}
             {order.notes && <div className="row-sub" style={{ marginTop: 6 }}>Note: {order.notes}</div>}
@@ -206,6 +224,26 @@ export default function OrderDetail({ order, payments, invoices, activity, custo
               </select>
             </div>
           </div>
+
+          {(order.recipient_name || order.card_message || order.event_date) && (
+            <div className="card">
+              <div className="card-title">For the recipient</div>
+              {order.recipient_name && (
+                <div className="row-sub" style={{ fontSize: 14, color: "var(--ink)" }}>
+                  {order.recipient_name}{order.recipient_phone ? ` · ${order.recipient_phone}` : ""}
+                </div>
+              )}
+              {order.event_date && <div className="row-sub">Event date: {fmtDateLong(order.event_date)}</div>}
+              {order.card_message
+                ? <blockquote className="card-message">{order.card_message}</blockquote>
+                : <div className="row-sub">No card message.</div>}
+              {order.card_message && (
+                <div className="row-side" style={{ marginTop: 8, justifyContent: "flex-start" }}>
+                  <Link className="btn btn-ghost btn-sm" href={`/orders/cards?ids=${order.id}`}>Print this card</Link>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* photos: the brief, the finished piece, proof at the door */}
           <div className="card">

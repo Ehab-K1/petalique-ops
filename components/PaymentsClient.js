@@ -16,7 +16,7 @@ const METHODS = [
   ["other", "Other"],
 ];
 
-const methodLabel = (m) => (METHODS.find(([v]) => v === m) || [])[1] || m;
+const methodLabel = (m) => (m === "shopify" ? "Online store" : (METHODS.find(([v]) => v === m) || [])[1] || m);
 
 const BLANK = {
   order_id: "", invoice_id: "", customer_name: "", amount: "", method: "cash",

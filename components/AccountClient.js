@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "./client";
 import { RecoveryCodes } from "./LoginForm";
+import { CopyButton } from "./client";
 
 /* "… 7:37 p.m." already ends the sentence */
 const sentence = (t) => (/[.!?]$/.test(t) ? t : `${t}.`);
@@ -19,7 +20,55 @@ async function post(body) {
 }
 
 /* Your account: two-step sign-in, password, where you're signed in, and recent sign-ins. */
-export default function AccountClient({ user, twoStep, passwordChanged, sessions, attempts }) {
+/* a private link the studio's calendar can be read from, in Google, Apple or Outlook */
+function CalendarCard({ calendar, onChange }) {
+  const [busy, setBusy] = useState(false);
+  if (!calendar) return null;
+  const url = calendar.token ? `${calendar.base}/api/calendar/${calendar.token}.ics` : "";
+  const webcal = url.replace(/^https?:/, "webcal:");
+  async function act(action, ok) {
+    if (action === "calendar_new" && calendar.token && !window.confirm("Make a new link? Calendars using the old one stop updating.")) return;
+    setBusy(true);
+    const r = await post({ action });
+    setBusy(false);
+    if (r.ok) { toast(ok); onChange(); } else toast(r.data.error || "That didn't work.", "err");
+  }
+  return (
+    <section className="card admin-card">
+      <div className="card-title">The studio's calendar in yours</div>
+      <p className="muted settings-lede">
+        Deliveries, pickups and rentals going out and coming back, in Google Calendar, Apple Calendar or Outlook. It updates
+        by itself, usually within a few hours. The link is yours: anyone who has it sees client names and addresses, so keep it private.
+      </p>
+      {url ? (
+        <>
+          <div className="cal-link">
+            <code className="webhook-url" title={url}>{url}</code>
+            <div className="cal-actions">
+              <CopyButton text={url} small label="Copy link" toastText="Calendar link copied" />
+              <a className="btn btn-ghost btn-sm" href={webcal}>Add to Apple Calendar</a>
+              <a className="btn btn-ghost btn-sm" href={`https://calendar.google.com/calendar/r?cid=${encodeURIComponent(webcal)}`} target="_blank" rel="noreferrer">Add to Google Calendar</a>
+            </div>
+          </div>
+          <ul className="cal-help">
+            <li>Google Calendar on a computer: Other calendars, +, From URL, then paste the link.</li>
+            <li>iPhone: Settings, Calendar, Accounts, Add Account, Other, Add Subscribed Calendar, then paste it.</li>
+          </ul>
+          <div className="form-foot">
+            <button type="button" className="link-btn danger" disabled={busy} onClick={() => act("calendar_off", "Calendar link turned off")}>Turn the link off</button>
+            <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => act("calendar_new", "New calendar link made")}>Make a new link</button>
+          </div>
+        </>
+      ) : (
+        <div className="form-foot">
+          <button type="button" className="btn btn-sm" disabled={busy} onClick={() => act("calendar_new", "Calendar link made")}>Make my calendar link</button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+export default function AccountClient({ user, twoStep, passwordChanged, sessions, attempts, calendar = null }) {
   const router = useRouter();
   const others = sessions.filter((s) => !s.current);
 
@@ -36,6 +85,8 @@ export default function AccountClient({ user, twoStep, passwordChanged, sessions
         <TwoStepCard twoStep={twoStep} onChange={() => router.refresh()} />
         <PasswordCard changed={passwordChanged} twoStepOn={twoStep.on} onChange={() => router.refresh()} />
       </div>
+
+      <CalendarCard calendar={calendar} onChange={() => router.refresh()} />
 
       <section className="card admin-card">
         <div className="card-title">

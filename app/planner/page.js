@@ -5,6 +5,8 @@ import { money } from "@/components/ui";
 import { CountUp, Tilt } from "@/components/client";
 import Link from "next/link";
 import { todayISO } from "@/lib/dates";
+import { bookedDemand } from "@/lib/costing.js";
+import BuyList from "@/components/BuyList";
 
 export const dynamic = "force-dynamic";
 
@@ -72,6 +74,7 @@ export default async function PlannerPage() {
     ].sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
   }
   const days = [...new Set(agenda.map((a) => a.date))];
+  const booked = globalThis.__pfSchemaReady8 ? await bookedDemand(sql, 14) : null;
 
   return (
     <>
@@ -79,8 +82,10 @@ export default async function PlannerPage() {
       <div className="page">
         <div className="page-title">Weekly planner</div>
         <div className="page-sub">
-          What to buy: four weeks of real usage, plus 10%, minus what is already on hand.
+          What to buy: what booked orders need from their recipes, and four weeks of real usage, minus what's already on hand.
         </div>
+
+        {booked && <BuyList data={JSON.parse(JSON.stringify(booked))} canEdit />}
 
         <div className="card" style={{ marginBottom: 16 }}>
           <div className="card-title">This week — meetings, deliveries &amp; deadlines <span className="spacer" /><Link className="btn btn-ghost btn-sm" href="/crm/tasks">All tasks</Link></div>
@@ -109,7 +114,7 @@ export default async function PlannerPage() {
         </div>
 
         <div className="card">
-          <div className="card-title">Suggested order for next week</div>
+          <div className="card-title">From usage: a week's worth<small>four weeks of real usage, plus 10%, minus what's on hand</small></div>
           {!anyUsage ? (
             <div className="empty">
               Not enough usage history yet. Log intakes in Inventory and mark stems used as you build,

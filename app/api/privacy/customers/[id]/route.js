@@ -87,6 +87,12 @@ export async function GET(request, { params }) {
     { name: "notes.csv", data: sheet(r.activities) },
     { name: "photos.csv", data: sheet(r.photos) },
   ];
+  if (globalThis.__pfSchemaReady7 && r.invoices.length) {
+    const ids = r.invoices.map((i) => i.id);
+    const sigs = await sql`SELECT invoice_id, signer_name, signer_ip, signer_ua, sent_to, signed_at, total, deposit, terms_text
+      FROM quote_signatures WHERE invoice_id = ANY(${ids}::int[]) ORDER BY signed_at`;
+    if (sigs.length) files.push({ name: "signatures.csv", data: sheet(sigs) });
+  }
   const body = zip(files);
   await logActivity(sql, user, "exported", "customer", id, `downloaded customer #${id}'s information for a privacy request`);
   return new Response(body, {
@@ -116,7 +122,31 @@ export async function POST(request, { params }) {
   const label = `Erased customer #${id}`;
   const ids = { o: r.orderIds, c: r.contactIds, i: r.invoices.map((x) => x.id), p: r.payments.map((x) => x.id) };
 
+  // quotes they signed online: the name they typed, their network address and browser go;
+  // the time and the fingerprint of what was signed stay with the financial records
+  const signers = globalThis.__pfSchemaReady7 && ids.i.length
+    ? (await sql`SELECT DISTINCT signer_name FROM quote_signatures WHERE invoice_id = ANY(${ids.i}::int[]) AND erased_at IS NULL`)
+        .map((x) => x.signer_name).filter((n) => n && n.length >= 2 && norm(n) !== norm(customer.name))
+    : [];
+  const v7 = globalThis.__pfSchemaReady7 ? [
+    sql`UPDATE quote_signatures SET signer_name = ${label}, signer_ip = '', signer_ua = '', sent_to = '', erased_at = now()
+      WHERE invoice_id = ANY(${ids.i}::int[]) AND erased_at IS NULL`,
+    sql`UPDATE invoices SET change_request = '' WHERE id = ANY(${ids.i}::int[])`,
+    ...signers.map((n) => sql`UPDATE activity SET summary = replace(summary, ${n}, ${label})
+      WHERE entity = 'invoice' AND entity_id = ANY(${ids.i}::int[]) AND position(${n} in summary) > 0`),
+  ] : [];
+
+  // v8: who the flowers were for, what the card said, what the store sent, and their emails
+  const v8 = globalThis.__pfSchemaReady8 ? [
+    sql`UPDATE orders SET recipient_name = '', recipient_phone = '', card_message = '', ext_data = '{}'::jsonb
+      WHERE id = ANY(${ids.o}::int[])`,
+    sql`UPDATE email_outbox SET to_email = '', to_name = '', payload = '{}'::jsonb
+      WHERE customer_id = ${id} OR order_id = ANY(${ids.o}::int[]) OR invoice_id = ANY(${ids.i}::int[])`,
+  ] : [];
+
   await sql.transaction([
+    ...v7,
+    ...v8,
     sql`UPDATE customers SET name = ${label}, phone = '', email = '', company = '', notes = '',
         preferred_flowers = '', preferred_colours = '', preferred_channel = '', birthday = '', anniversary = '',
         occasions = '[]'::jsonb, consent_type = 'unsubscribed', consent_date = ${todayISO()}::date, erased_at = now(), updated_at = now()

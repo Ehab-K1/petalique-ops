@@ -89,11 +89,19 @@ before relying on it.
 - **Headers:** HSTS for two years (HTTPS only), `nosniff`, a strict referrer
   policy, camera allowed only for the app itself, no microphone or location,
   `Cross-Origin-Opener-Policy: same-origin`.
-- **Public links** (invoices, delivery photos) use long random tokens, aren't
-  indexed by search engines and don't leak their address to other sites. Photo
-  files are served with a sandboxing policy.
+- **Public links** (invoices, delivery photos, courier runs, calendar feeds,
+  unsubscribe links) use long random or signed tokens, aren't indexed by search
+  engines and don't leak their address to other sites. Photo files are served
+  with a sandboxing policy. A courier's run link shows addresses, names, phone
+  numbers and delivery notes, never prices or card messages, and stops working two
+  days after the run; a new link can be made at any time, which ends the old one.
+  A calendar link can be turned off or replaced from Your account.
+- **Store orders** arrive only with a valid Shopify signature, and each Shopify
+  order is taken once however often Shopify sends it.
 - **Rate limits:** the public order form takes 5 requests per 10 minutes and 25 a
-  day from one network; business-card reading is limited to 40 an hour per person.
+  day from one network; business-card reading is limited to 40 an hour per person;
+  a courier's run link takes 120 requests per 10 minutes from one network and 400
+  an hour in all.
 - **The daily job** (`/api/cron/daily`) needs `CRON_SECRET` when it's set. Without
   it, it answers only Vercel's scheduler, at most 3 times an hour.
 - **Roles and permissions** limit what each person sees and can do, and are
@@ -114,7 +122,8 @@ before relying on it.
 | Delete it on request | Customer → ⋯ → Erase personal details. Name, phone, email, addresses, notes, conversation notes and order photos are removed for good; orders, invoices and payments stay with amounts and dates but no name, because the Canada Revenue Agency requires business records for six years |
 | Marketing consent and unsubscribes (CASL) | Consent type and date on customers and contacts; act on an unsubscribe within 10 business days |
 | Record every breach, keep the records 24 months, report serious ones | Settings → Privacy → Record an incident. Records can't be deleted from the app. If there's a real risk of significant harm, report to the Office of the Privacy Commissioner and tell the people affected as soon as possible |
-| Keep only what's needed | Sign-in records are deleted after 24 months, ended sessions after 90 days, rate-limit counters after 2 days, automatically. Trash is not emptied automatically, because it can hold tax records |
+| Keep only what's needed | Sign-in records are deleted after 24 months, ended sessions after 90 days, rate-limit counters after 2 days and Stripe notifications after 90 days, automatically. Trash is not emptied automatically, because it can hold tax records |
+| Online signatures | What a signature records is listed in the privacy notice. A customer's download includes `signatures.csv`; erasing them blanks the signer's name, IP address and browser |
 
 Reporting a breach to the Privacy Commissioner:
 https://www.priv.gc.ca/en/report-a-concern/report-a-privacy-breach-at-your-organization/report-a-privacy-breach-at-your-business/
@@ -134,6 +143,10 @@ June 2026). Review this section when it passes.
 | `CRON_SECRET` | Recommended. Locks the daily job to Vercel's scheduler |
 | `ANTHROPIC_API_KEY` | Optional. Reads business cards from a photo |
 | `RESET_2FA_FOR` | Emergency only, see "Locked out" below. Remove it straight after use |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Card payments. Test keys on Preview, live keys on Production only. See PAYMENTS.md |
+| `SHOPIFY_WEBHOOK_SECRET` | Optional. The signing key Shopify shows under Notifications → Webhooks. A store order is taken only when its signature matches |
+| `RESEND_API_KEY` | Optional. Sends emails to clients once Settings → Emails is on. A key that can only send is enough |
+| `APP_URL` | Optional. The address used in links that leave the app (emails, card pages), if it isn't the Vercel one |
 
 Settings → System checks these and warns about anything missing or risky.
 
@@ -173,6 +186,7 @@ phone again under Your account.
 npm test                 # unit tests, including RFC 4226/6238 test vectors
 npm run test:e2e         # against a running local server: sign-in, two-step,
                          # sessions, cross-site requests, headers, privacy tools
+node scripts/e2e-payments.mjs   # signing and card payments, against scripts/stripe-mock.mjs
 ```
 
 The end-to-end scripts refuse to run against production. They need

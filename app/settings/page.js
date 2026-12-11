@@ -16,9 +16,19 @@ import SystemSettings from "@/components/admin/SystemSettings";
 import TrashSettings from "@/components/admin/TrashSettings";
 import SecuritySettings from "@/components/admin/SecuritySettings";
 import PrivacySettings from "@/components/admin/PrivacySettings";
+import PaymentsSettings from "@/components/admin/PaymentsSettings";
+import ShopifySettings from "@/components/admin/ShopifySettings";
+import EmailsSettings from "@/components/admin/EmailsSettings";
+import LimitsSettings from "@/components/admin/LimitsSettings";
+import { getLimits, upcomingLimits } from "@/lib/capacity.js";
+import { getEmails, emailReadiness } from "@/lib/email/outbox.js";
+import { getShopify, shopifyConfig } from "@/lib/shopify/sync.js";
+import { getPayments } from "@/lib/payments/config.js";
+import { stripeConfig } from "@/lib/payments/stripe.js";
+import { headers } from "next/headers";
 import { getSecurity } from "@/lib/security/policy.js";
 import { getPrivacy } from "@/lib/privacy";
-import { todayISO, isoDate } from "@/lib/dates";
+import { todayISO, isoDate, zonedStart } from "@/lib/dates";
 import { BRAND } from "@/lib/brand";
 
 export const dynamic = "force-dynamic";
@@ -28,6 +38,10 @@ const TABS = [
   ["roles", "Roles & permissions", "What managers and staff can see and do. Admins can always do everything."],
   ["security", "Security", "How people sign in: two-step codes, how long sign-ins last, and what's protected automatically."],
   ["privacy", "Privacy", "Your privacy notice, how long information is kept, and the record of any privacy incidents."],
+  ["payments", "Payments", "Clients sign quotes and pay deposits and balances by card from their link."],
+  ["emails", "Emails", "What the app emails clients, from your own address, in your words."],
+  ["limits", "Limits", "How much you take on in a day, a weekend, a week or a month."],
+  ["store", "Online store", "Orders from your Shopify store land on the board by themselves."],
   ["brand", "Brand", "The sign-in page and the names this copy of the app carries."],
   ["catalog", "Catalog", "Products and add-ons on the public order form."],
   ["data", "Data & backup", "Take everything with you, any time, as spreadsheets."],
@@ -36,6 +50,15 @@ const TABS = [
 ];
 
 const plain = (x) => JSON.parse(JSON.stringify(x));
+
+/* the address other services call back on: APP_URL when set, else the one in the browser */
+async function baseUrl() {
+  if (/^https?:\/\//.test(process.env.APP_URL || "")) return String(process.env.APP_URL).replace(/\/+$/, "");
+  const h = await headers();
+  const host = h.get("x-forwarded-host") || h.get("host") || "";
+  const proto = h.get("x-forwarded-proto") || (host.startsWith("localhost") ? "http" : "https");
+  return `${proto}://${host}`;
+}
 
 export default async function SettingsPage({ searchParams }) {
   const user = await requireUser();
@@ -75,6 +98,68 @@ export default async function SettingsPage({ searchParams }) {
         businessEmail={business.email || ""}
         incidents={plain(incidents.map((i) => ({ ...i, ...Object.fromEntries(dayFields.map((k) => [k, i[k] ? isoDate(i[k]) : ""])) })))}
         today={todayISO()}
+      />
+    );
+  } else if (tab === "payments") {
+    const settings = await getPayments(sql);
+    const cfg = stripeConfig();
+    const base = await baseUrl();
+    let lastEvent = null;
+    try {
+      const [ev] = await sql`SELECT received_at, error, processed_at FROM webhook_events WHERE id NOT LIKE 'shopify:%' ORDER BY received_at DESC LIMIT 1`;
+      if (ev) lastEvent = { when: timeAgo(ev.received_at), error: ev.processed_at ? "" : String(ev.error || "").slice(0, 120) };
+    } catch { /* table arrives with v7 */ }
+    body = (
+      <PaymentsSettings
+        settings={settings}
+        stripe={{ mode: cfg.mode, ready: cfg.ready, hasWebhookSecret: cfg.hasWebhookSecret }}
+        webhookUrl={`${base}/api/webhooks/stripe`}
+        lastEvent={lastEvent}
+      />
+    );
+  } else if (tab === "limits") {
+    body = <LimitsSettings limits={await getLimits(sql)} upcoming={plain(await upcomingLimits(sql, 42))} />;
+  } else if (tab === "emails") {
+    const settings = await getEmails(sql);
+    let recent = [];
+    let sentToday = 0;
+    try {
+      recent = await sql`SELECT e.id, e.kind, e.to_email, e.status, e.error, e.sent_at, e.send_after, e.created_at, e.order_id,
+          (e.payload ? 'test') AS test, i.number AS doc_number, i.token AS doc_token
+        FROM email_outbox e LEFT JOIN invoices i ON i.id = e.invoice_id AND i.deleted_at IS NULL
+        ORDER BY e.id DESC LIMIT 25`;
+      const [c] = await sql`SELECT COUNT(*)::int AS n FROM email_outbox WHERE status = 'sent' AND sent_at >= ${zonedStart(todayISO())}`;
+      sentToday = c?.n || 0;
+    } catch { /* table arrives with v8 */ }
+    const [me] = await sql`SELECT email FROM users WHERE id = ${user.id}`;
+    body = (
+      <EmailsSettings
+        settings={settings}
+        ready={emailReadiness(settings)}
+        business={plain({ name: business.name, email: business.email, phone: business.phone, address: business.address })}
+        base={await baseUrl()}
+        recent={plain(recent)}
+        sentToday={sentToday}
+        me={me?.email || ""}
+      />
+    );
+  } else if (tab === "store") {
+    const settings = await getShopify(sql);
+    let lastEvent = null;
+    let counts = { orders: 0 };
+    try {
+      const [ev] = await sql`SELECT received_at, error, processed_at FROM webhook_events WHERE id LIKE 'shopify:%' ORDER BY received_at DESC LIMIT 1`;
+      if (ev) lastEvent = { when: timeAgo(ev.received_at), error: ev.processed_at ? "" : String(ev.error || "").slice(0, 120) };
+      const [c] = await sql`SELECT COUNT(*)::int AS n FROM orders WHERE source = 'shopify' AND deleted_at IS NULL`;
+      counts = { orders: c?.n || 0 };
+    } catch { /* tables arrive with v7 and v8 */ }
+    body = (
+      <ShopifySettings
+        settings={settings}
+        connection={{ hasSecret: shopifyConfig().hasSecret }}
+        webhookUrl={`${await baseUrl()}/api/webhooks/shopify`}
+        lastEvent={lastEvent}
+        counts={counts}
       />
     );
   } else if (tab === "brand") {

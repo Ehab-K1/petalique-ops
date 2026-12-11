@@ -10,11 +10,24 @@ import { IconPlus } from "./icons";
 
 const KIND_LABEL = { invoice: "Invoice", quote: "Quotation" };
 const STATUS_STYLE = {
-  draft: "pill-gray", sent: "pill-amber", accepted: "pill-wine",
+  draft: "pill-gray", sent: "pill-amber", signed: "pill-amber", accepted: "pill-wine",
   partial: "pill-amber", paid: "pill-green", void: "pill-rust",
   declined: "pill-gray", expired: "pill-gray",
 };
 const METHODS = [["cash", "Cash"], ["e_transfer", "E-transfer"], ["card", "Card"], ["paypal", "PayPal"], ["other", "Other"]];
+
+/* "Dec 9, 2:14 p.m." for a signing time */
+/* the last email about a document, in the list */
+const EMAIL_WORDS = {
+  quote_sent: "Emailed", invoice_sent: "Emailed", booked: "Booking email sent", receipt: "Receipt emailed",
+  balance_before: "Reminder emailed", balance_due: "Reminder emailed", balance_after: "Reminder emailed",
+};
+
+function signedShort(ts) {
+  const d = new Date(ts);
+  if (isNaN(d.getTime())) return "";
+  return d.toLocaleString("en-CA", { timeZone: "America/Toronto", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+}
 
 function blankForm(defaultTax) {
   return {
@@ -46,7 +59,47 @@ function normalizeItem(it) {
     detail: it.detail || "",
     qty: it.qty ?? 1,
     price: it.price ?? "",
+    ...(it.rental_id ? { rental_id: it.rental_id, rental_date: it.rental_date || "" } : {}),
   };
+}
+
+const shortDay = (iso) => {
+  const [y, m, d] = String(iso || "").split("-").map(Number);
+  return y ? new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-CA", { month: "short", day: "numeric", timeZone: "UTC" }) : "";
+};
+
+/* under a line with a recipe: what one costs to make, and the margin at this price (staff only) */
+function LineCost({ cost }) {
+  if (!cost) return null;
+  const at = cost.unknown.length ? `at least ${money(cost.cost)}` : money(cost.cost);
+  const gaps = cost.unknown.length ? ` No cost yet for ${cost.unknown.slice(0, 2).join(", ")}${cost.unknown.length > 2 ? "…" : ""}.` : "";
+  return (
+    <div className={"line-cost" + (cost.low ? " low" : "")} title={`From the recipe for ${cost.recipe}`}>
+      Costs {at} to make
+      {cost.margin !== null ? ` · ${cost.margin}% margin${cost.low ? `, under your ${cost.floor}%` : ""}` : ""}.
+      {gaps}
+    </div>
+  );
+}
+
+/* under a rental line: is the piece free on its days? */
+function RentalNote({ check }) {
+  if (!check) return <span className="muted">Checking…</span>;
+  if (check.missing) return <span className="rent-bad">This piece was removed from your rentals.</span>;
+  if (check.noDate) return <span className="muted">Add the event date, or a day for this piece, to see if it's free.</span>;
+  const days = check.start === check.end ? shortDay(check.start) : `${shortDay(check.start)} to ${shortDay(check.end)}`;
+  const firm = check.conflicts.filter((c) => c.status !== "hold").map((c) => c.number);
+  const holds = check.conflicts.filter((c) => c.status === "hold").map((c) => c.number);
+  if (!check.ok) {
+    const booked = firm.length ? `: booked on ${[...new Set(firm)].join(", ")}` : "";
+    return <span className="rent-bad">{check.free === 0 ? `Not free ${days}` : `Only ${check.free} of ${check.total} free ${days}`}{booked}.</span>;
+  }
+  return (
+    <span className="rent-ok">
+      {check.free} of {check.total} free {days}
+      {check.held ? <span className="muted">{` · ${check.held} on hold for ${[...new Set(holds)].join(", ")}`}</span> : null}
+    </span>
+  );
 }
 
 function totalsOf(items, taxRate, discount) {
@@ -59,11 +112,12 @@ function totalsOf(items, taxRate, discount) {
 
 import Photos, { uploadPending } from "./Photos";
 
-export default function InvoicesClient({ prefill, invoices, customers, orders, defaultTax = 13, canDelete = true, termsDays = 14, quoteDays = 30 }) {
+export default function InvoicesClient({ prefill, invoices, customers, orders, defaultTax = 13, canDelete = true, termsDays = 14, quoteDays = 30, emailReady = false, rentals = [] }) {
   const router = useRouter();
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState(null);
   const [paying, setPaying] = useState(null); // invoice being paid
+  const [reading, setReading] = useState(null); // a client's "Ask for changes" message
   const [form, setForm] = useState(blankForm(defaultTax));
   const [payForm, setPayForm] = useState({ amount: "", method: "e_transfer", paid_date: localDateISO(), reference: "" });
   const [error, setError] = useState("");
@@ -74,6 +128,22 @@ export default function InvoicesClient({ prefill, invoices, customers, orders, d
 
   const [origin, setOrigin] = useState("");
   useEffect(() => { setOrigin(window.location.origin); }, []);
+
+  // while writing: are the rented pieces free, and what this does to the date limits
+  const [capacity, setCapacity] = useState({ rentals: [], limits: [], costs: [] });
+  const capKey = showForm || editing ? JSON.stringify([editing?.id || 0, form.event_date, form.items.map((it) => [it.name, it.qty, it.price, it.rental_id || 0, it.rental_date || ""])]) : "";
+  useEffect(() => {
+    if (!capKey) return undefined;
+    const ctl = new AbortController();
+    const t = setTimeout(() => {
+      fetch("/api/capacity", {
+        method: "POST", headers: { "Content-Type": "application/json" }, signal: ctl.signal,
+        body: JSON.stringify({ invoice_id: editing?.id || 0, event_date: form.event_date, items: form.items.map((it) => ({ name: it.name, qty: it.qty, price: it.price, rental_id: it.rental_id || 0, rental_date: it.rental_date || "" })) }),
+      }).then((r) => (r.ok ? r.json() : null)).then((d) => { if (d) setCapacity({ rentals: d.rentals || [], limits: d.limits || [], costs: d.costs || [] }); }).catch(() => {});
+    }, 450);
+    return () => { clearTimeout(t); ctl.abort(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [capKey]);
 
   // Deep links: ?new=1, ?new=quote, ?customer=ID, ?open=ID (edit straight away)
   useEffect(() => {
@@ -126,6 +196,19 @@ export default function InvoicesClient({ prefill, invoices, customers, orders, d
       if (msg) toast(msg);
     }
     return res;
+  }
+
+  async function emailDoc(inv) {
+    const what = inv.kind === "quote" ? "quote" : "invoice";
+    if (!inv.customer_email) { toast(`Add the client's email address to the ${what} first (Edit).`, "err"); return; }
+    if (!emailReady) { toast("Client emails aren't set up yet. Settings → Emails walks you through it.", "err"); return; }
+    if (!window.confirm(`Email ${inv.number} to ${inv.customer_email}?`)) return;
+    const res = await fetch("/api/invoices", {
+      method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: inv.id, email: true }),
+    }).catch(() => null);
+    const d = res ? await res.json().catch(() => ({})) : { error: "No connection. Check your internet and try again." };
+    if (res?.ok) { toast(`Emailed to ${d.to || inv.customer_email}`); router.refresh(); }
+    else { toast(d.error || "The email didn't go out. Try again.", "err"); router.refresh(); }
   }
 
   function removeInvoice(inv) {
@@ -350,13 +433,41 @@ export default function InvoicesClient({ prefill, invoices, customers, orders, d
               <textarea rows={2} placeholder="Description shown under the item name, optional"
                 value={it.detail} onChange={(e) => setItem(i, { detail: e.target.value })}
                 style={{ marginTop: 8, fontSize: 13 }} />
+              <LineCost cost={capacity.costs.find((c) => c.key === String(i))} />
+              {it.rental_id ? (
+                <div className="rent-line">
+                  <span className="rent-tag">Rental</span>
+                  <label className="rent-day">
+                    <span>for</span>
+                    <input type="date" value={it.rental_date || ""} onChange={(e) => setItem(i, { rental_date: e.target.value })}
+                      aria-label="Day the piece is used" />
+                  </label>
+                  {!it.rental_date && <span className="muted rent-hint">empty: the first event day</span>}
+                  <span className="rent-note"><RentalNote check={capacity.rentals.find((c) => c.key === String(i))} /></span>
+                </div>
+              ) : null}
             </div>
           ))}
         </div>
-        <button type="button" className="btn btn-ghost btn-sm" style={{ marginTop: 8 }}
-          onClick={() => setForm({ ...form, items: [...form.items, { section: "", name: "", detail: "", qty: 1, price: "" }] })}>
-          + Add line
-        </button>
+        <div className="line-adds">
+          <button type="button" className="btn btn-ghost btn-sm"
+            onClick={() => setForm({ ...form, items: [...form.items, { section: "", name: "", detail: "", qty: 1, price: "" }] })}>
+            + Add line
+          </button>
+          {rentals.length > 0 && (
+            <select className="inline-select" value="" aria-label="Add a rental"
+              onChange={(e) => {
+                const r = rentals.find((x) => String(x.id) === e.target.value);
+                if (!r) return;
+                const line = { section: "", name: r.name, detail: "", qty: 1, price: r.price ?? "", rental_id: r.id, rental_date: "" };
+                const blank = form.items.length === 1 && !form.items[0].name;
+                setForm({ ...form, items: blank ? [line] : [...form.items, line] });
+              }}>
+              <option value="">+ Add a rental</option>
+              {rentals.map((r) => <option key={r.id} value={r.id}>{r.name}{r.quantity > 1 ? ` (you have ${r.quantity})` : ""}</option>)}
+            </select>
+          )}
+        </div>
       </div>
 
       <div className="form-grid-2">
@@ -434,6 +545,17 @@ export default function InvoicesClient({ prefill, invoices, customers, orders, d
         <div className="trow grand"><span>Total</span><span>{money(t.total)}</span></div>
       </div>
 
+      {capacity.limits.length > 0 && (
+        <ul className="limit-notes" aria-label="Date limits">
+          {capacity.limits.map((l) => (
+            <li key={l.id} className={l.over ? "over" : l.full ? "full" : "near"}>
+              {l.over ? "Over your limit: " : l.full ? "This fills it: " : ""}
+              {l.when} would have {l.after} of {l.max} {l.label.toLowerCase()}
+              {l.used ? ` (${l.used} booked already)` : ""}.
+            </li>
+          ))}
+        </ul>
+      )}
       {error && <div className="error-text">{error}</div>}
       <button className="btn" type="submit" disabled={saving}>
         {saving ? "Saving..." : editing ? "Save changes" : `Create ${KIND_LABEL[form.kind].toLowerCase()}`}
@@ -459,6 +581,22 @@ export default function InvoicesClient({ prefill, invoices, customers, orders, d
       {editing && (
         <Modal title={`Edit ${editing.number}`} onClose={() => { setEditing(null); setForm(blankForm(defaultTax)); }}>
           {formBody}
+        </Modal>
+      )}
+
+      {reading && (
+        <Modal title={`Changes asked for — ${reading.number}`} onClose={() => setReading(null)}>
+          <p className="muted" style={{ marginTop: 0 }}>
+            {reading.customer_name} wrote on the quote link{reading.change_request_at ? `, ${signedShort(reading.change_request_at)}` : ""}:
+          </p>
+          <blockquote className="change-quote">{reading.change_request}</blockquote>
+          <p className="muted">
+            Edit the quote to make the changes; saving it clears this message. The client opens the same link to see the new version.
+          </p>
+          <div className="form-foot">
+            <button className="btn btn-ghost" type="button" onClick={() => setReading(null)}>Close</button>
+            <button className="btn" type="button" onClick={() => { const inv = reading; setReading(null); startEdit(inv); }}>Edit the quote</button>
+          </div>
         </Modal>
       )}
 
@@ -516,7 +654,8 @@ export default function InvoicesClient({ prefill, invoices, customers, orders, d
                   const balance = Math.max(0, t2.total - paid);
                   const link = `${origin}/i/${inv.token}`;
                   const shown = shownStatus(inv);
-                  const statuses = inv.kind === "quote" ? ["draft", "sent", "accepted", "declined", "expired", "void"] : ["draft", "sent", "partial", "paid", "void"];
+                  const statuses = inv.kind === "quote" ? ["draft", "sent", "signed", "accepted", "declined", "expired", "void"] : ["draft", "sent", "partial", "paid", "void"];
+                  const cardPaid = (Number(inv.card_cents) || 0) / 100;
                   return (
                     <tr key={inv.id}>
                       <td>
@@ -526,6 +665,24 @@ export default function InvoicesClient({ prefill, invoices, customers, orders, d
                           {inv.order_id ? <> · <Link href={`/orders/${inv.order_id}`} className="link-green">order {inv.order_id}</Link></> : null}
                           {inv.opportunity_id ? <> · <Link href={`/crm/opportunities/${inv.opportunity_id}`} className="link-green">deal</Link></> : null}
                         </div>
+                        {inv.signed_by && (
+                          <div className="sub">
+                            Signed online{inv.signed_by !== inv.customer_name ? ` by ${inv.signed_by}` : ""}{inv.signed_at ? ` ${signedShort(inv.signed_at)}` : ""}
+                          </div>
+                        )}
+                        {inv.last_email && (
+                          <div className={"sub email-line e-" + inv.last_email.status} title={inv.last_email.error || undefined}>
+                            {inv.last_email.status === "sent" ? `${EMAIL_WORDS[inv.last_email.kind] || "Emailed"} ${signedShort(inv.last_email.sent_at)}`
+                              : inv.last_email.status === "failed" ? "Email didn't go out"
+                              : inv.last_email.status === "skipped" ? "Email not sent"
+                              : "Email waiting to send"}
+                          </div>
+                        )}
+                        {inv.change_request && (
+                          <div className="sub">
+                            <button type="button" className="link-btn changes-flag" onClick={() => setReading(inv)}>Changes asked for</button>
+                          </div>
+                        )}
                       </td>
                       <td>
                         {inv.customer_id
@@ -539,6 +696,9 @@ export default function InvoicesClient({ prefill, invoices, customers, orders, d
                       </td>
                       <td className="num">
                         <span className="fig" style={{ fontSize: 17 }}>{money(t2.total)}</span>
+                        {inv.kind === "quote" && cardPaid > 0 && (
+                          <div className="sub" style={{ color: "var(--ok)" }}>{money(cardPaid)} paid by card</div>
+                        )}
                         {inv.kind === "invoice" && paid > 0 && (
                           <div className="sub" style={{ color: balance > 0 ? "var(--rust)" : "var(--ok)" }}>
                             {balance > 0 ? `${money(balance)} to go` : "settled"}
@@ -561,6 +721,9 @@ export default function InvoicesClient({ prefill, invoices, customers, orders, d
                           )}
                           <MoreMenu label={`More for ${inv.number}`} items={[
                             { label: "View or print", href: `/i/${inv.token}`, external: true },
+                            !["void", "declined"].includes(inv.status) && !(inv.kind === "quote" && inv.status === "accepted") && {
+                              label: inv.last_email?.status === "sent" ? "Email to client again" : "Email to client", onClick: () => emailDoc(inv),
+                            },
                             { label: "Copy share link", onClick: async () => {
                               try { await navigator.clipboard.writeText(link); toast("Share link copied"); }
                               catch { toast("Could not copy the link — open the document and copy it from the address bar.", "err"); }

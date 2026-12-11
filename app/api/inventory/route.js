@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
 import { userCan } from "@/lib/app-perms";
 import { logActivity } from "@/lib/activity";
+import { applyShipment } from "@/lib/costing.js";
 
 async function guard() {
   const user = await getSessionUser();
@@ -40,13 +41,20 @@ export async function PATCH(request) {
     if (!b.variety || !b.intake_date) {
       return NextResponse.json({ error: "Variety and intake date are required." }, { status: 400 });
     }
+    const cost = b.unit_cost === "" || b.unit_cost == null ? null : Number(b.unit_cost);
+    // on a shipment, the cost typed is the farm price: its share of the freight goes back on top
+    const [cur] = globalThis.__pfSchemaReady8 ? await sql`SELECT shipment_id FROM inventory_batches WHERE id = ${b.id}` : [];
     await sql`UPDATE inventory_batches SET
       variety = ${String(b.variety).trim()},
       quantity = ${Math.max(0, parseInt(b.quantity, 10) || 0)},
-      unit_cost = ${b.unit_cost === "" || b.unit_cost == null ? null : Number(b.unit_cost)},
+      unit_cost = ${cost},
       intake_date = ${b.intake_date},
       source = ${String(b.source || "").trim()}
       WHERE id = ${b.id}`;
+    if (cur?.shipment_id) {
+      await sql`UPDATE inventory_batches SET farm_unit_cost = ${cost} WHERE id = ${b.id}`;
+      await applyShipment(sql, cur.shipment_id);
+    }
     await logActivity(sql, user, "updated", "inventory", parseInt(b.id, 10), `edited the ${String(b.variety).trim()} batch`);
     return NextResponse.json({ ok: true });
   }

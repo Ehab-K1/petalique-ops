@@ -48,7 +48,11 @@ export function middleware(request) {
   const { pathname } = request.nextUrl;
 
   if (pathname.startsWith("/api/")) {
-    if (UNSAFE.has(request.method) && !pathname.startsWith("/api/cron/") && !sameSite(request)) {
+    // the daily job, Stripe's and Shopify's notifications and one-click unsubscribes from mail apps
+    // come from servers, not browsers; each checks its own secret or signed link
+    const serverToServer = pathname.startsWith("/api/cron/") || pathname.startsWith("/api/webhooks/")
+      || pathname.startsWith("/api/public/unsubscribe/");
+    if (UNSAFE.has(request.method) && !serverToServer && !sameSite(request)) {
       return NextResponse.json({ error: "Blocked: this request came from another website." }, { status: 403 });
     }
     return NextResponse.next();
@@ -62,8 +66,8 @@ export function middleware(request) {
   const res = NextResponse.next({ request: { headers: requestHeaders } });
   res.headers.set("Content-Security-Policy", policy);
   if (!pathname.startsWith("/order")) res.headers.set("X-Frame-Options", "DENY");
-  // links shared with customers (invoices, delivery photos) stay out of search engines and referrers
-  if (pathname.startsWith("/i/") || pathname.startsWith("/p/")) {
+  // links shared with customers and couriers (invoices, photos, unsubscribe, delivery runs) stay out of search engines and referrers
+  if (pathname.startsWith("/i/") || pathname.startsWith("/p/") || pathname.startsWith("/u/") || pathname.startsWith("/r/")) {
     res.headers.set("X-Robots-Tag", "noindex, nofollow, noarchive");
     res.headers.set("Referrer-Policy", "no-referrer");
   }

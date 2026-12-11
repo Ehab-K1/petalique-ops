@@ -3,6 +3,8 @@ import { requireUser } from "@/lib/auth";
 import { db, getBusiness } from "@/lib/db";
 import InvoicesClient from "@/components/InvoicesClient";
 import { todayISO } from "@/lib/dates";
+import { getEmails, emailReadiness } from "@/lib/email/outbox.js";
+import { getRentalItems } from "@/lib/capacity.js";
 
 export const dynamic = "force-dynamic";
 
@@ -46,7 +48,27 @@ export default async function InvoicesPage({ searchParams }) {
     }
   }
 
-  const invoices = await sql`
+  // v7 adds who signed online and what was paid by card through the link
+  const invoices = globalThis.__pfSchemaReady7
+    ? await sql`
+    SELECT i.*, COALESCE(pp.paid, 0)::numeric AS paid,
+           sg.signer_name AS signed_by, sg.signed_at, COALESCE(cs.card_cents, 0)::int AS card_cents
+    FROM invoices i
+    LEFT JOIN (
+      SELECT invoice_id, SUM(amount) AS paid FROM payments
+      WHERE deleted_at IS NULL AND invoice_id IS NOT NULL GROUP BY invoice_id
+    ) pp ON pp.invoice_id = i.id
+    LEFT JOIN LATERAL (
+      SELECT signer_name, signed_at FROM quote_signatures s
+      WHERE s.invoice_id = i.id AND s.erased_at IS NULL ORDER BY s.signed_at DESC LIMIT 1
+    ) sg ON true
+    LEFT JOIN (
+      SELECT invoice_id, SUM(amount_cents) AS card_cents FROM checkout_sessions WHERE status = 'paid' GROUP BY invoice_id
+    ) cs ON cs.invoice_id = i.id
+    WHERE i.deleted_at IS NULL
+    ORDER BY i.created_at DESC
+    LIMIT 300`
+    : await sql`
     SELECT i.*, COALESCE(pp.paid, 0)::numeric AS paid
     FROM invoices i
     LEFT JOIN (
@@ -63,6 +85,25 @@ export default async function InvoicesPage({ searchParams }) {
     WHERE status <> 'cancelled' AND deleted_at IS NULL
     ORDER BY delivery_date DESC LIMIT 200`;
   const business = await getBusiness(sql);
+
+  // v8: the last email about each document, and whether emails can go out at all
+  let emailReady = false;
+  if (globalThis.__pfSchemaReady8) {
+    try {
+      emailReady = emailReadiness(await getEmails(sql)).ready;
+      const ids = invoices.map((i) => i.id);
+      const last = ids.length ? await sql`SELECT DISTINCT ON (invoice_id) invoice_id, kind, status, error, sent_at
+        FROM email_outbox WHERE invoice_id = ANY(${ids}::int[]) AND NOT (payload ? 'test')
+        ORDER BY invoice_id, id DESC` : [];
+      const byId = new Map(last.map((r) => [r.invoice_id, r]));
+      for (const inv of invoices) {
+        const e = byId.get(inv.id);
+        if (e) inv.last_email = { kind: e.kind, status: e.status === "sending" ? "queued" : e.status, error: e.error, sent_at: e.sent_at };
+      }
+    } catch (err) {
+      console.error("document emails", err);
+    }
+  }
 
   const plain = (rows) => JSON.parse(JSON.stringify(rows));
 
@@ -83,6 +124,8 @@ export default async function InvoicesPage({ searchParams }) {
           defaultTax={Number(business.tax_rate) || 0}
           termsDays={Number(business.payment_terms_days) || 0}
           quoteDays={Number(business.quote_valid_days) || 0}
+          emailReady={emailReady}
+          rentals={plain((await getRentalItems(sql)).map((r) => ({ id: r.id, name: r.name, quantity: r.quantity, price: r.price === null ? null : Number(r.price) })))}
         />
       </div>
     </>

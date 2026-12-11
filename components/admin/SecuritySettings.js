@@ -99,7 +99,7 @@ export default function SecuritySettings({ policy: initial, people }) {
       <section className="card admin-card">
         <div className="card-title">What the app does on its own</div>
         <ul className="auto-list">
-          <li><strong>Passwords:</strong> at least 15 characters (8 with two-step sign-in), checked against passwords leaked in data breaches. Stored only as slow, salted hashes (bcrypt).</li>
+          <li><strong>Passwords:</strong> at least 8 characters, checked against passwords leaked in data breaches. Stored only as slow, salted hashes (bcrypt).</li>
           <li><strong>Wrong passwords:</strong> 8 misses for one email from one network locks it for 15 minutes; many misses from one network, or for one email from many networks, are blocked too.</li>
           <li><strong>Temporary passwords:</strong> anyone given a password by an admin chooses their own at their first sign-in.</li>
           <li><strong>Sessions:</strong> kept on the server, so signing out, turning access off or changing a password ends them at once. People can see and end their own sessions under Your account.</li>

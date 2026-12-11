@@ -403,7 +403,7 @@ function AddPerson({ onClose, onAdded }) {
           <label className="field">
             <span>Temporary password</span>
             <div className="input-with-action">
-              <input value={f.password} minLength={15} maxLength={128} onChange={(e) => setF({ ...f, password: e.target.value })} required autoComplete="off" />
+              <input value={f.password} minLength={8} maxLength={128} onChange={(e) => setF({ ...f, password: e.target.value })} required autoComplete="off" />
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => setF({ ...f, password: makePassword() })}>New one</button>
             </div>
             <span className="field-hint">They choose their own at their first sign-in.</span>
@@ -498,7 +498,7 @@ function NewPassword({ person, onClose, api }) {
         <label className="field">
           <span>Temporary password</span>
           <div className="input-with-action">
-            <input value={pw} minLength={15} maxLength={128} onChange={(e) => setPw(e.target.value)} required autoFocus autoComplete="off" />
+            <input value={pw} minLength={8} maxLength={128} onChange={(e) => setPw(e.target.value)} required autoFocus autoComplete="off" />
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPw(makePassword())}>New one</button>
           </div>
           <span className="field-hint">

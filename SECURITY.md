@@ -15,7 +15,7 @@ before relying on it.
 
 **Passwords**
 
-- At least 15 characters, or 8 for anyone with two-step sign-in on; up to 128.
+- At least 8 characters; up to 128.
   No forced mixes of symbols and numbers, and no forced expiry: length is what
   makes a password hard to guess, and a phrase like "peonies for june weddings"
   is both long and easy to remember.

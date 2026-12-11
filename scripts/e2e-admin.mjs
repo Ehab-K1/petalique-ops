@@ -70,7 +70,7 @@ await check("the audit log and its download stay closed to staff by default", as
 await check("your own password: a wrong current one is refused, the right one keeps this device signed in", async () => {
   const wrong = await staff("POST", "/api/auth/account", { action: "password", current: "nope", next: `${tag} second garden phrase here` });
   assert.equal(wrong.status, 400);
-  const short = await staff("POST", "/api/auth/account", { action: "password", current: CHOSEN, next: "tooshort" });
+  const short = await staff("POST", "/api/auth/account", { action: "password", current: CHOSEN, next: "tiny-pw" });
   assert.equal(short.status, 400, "the length rule applies");
   const ok = await staff("POST", "/api/auth/account", { action: "password", current: CHOSEN, next: `${tag} second garden phrase here` });
   assert.equal(ok.status, 200, JSON.stringify(ok.data));

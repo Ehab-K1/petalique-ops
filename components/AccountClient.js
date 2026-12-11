@@ -313,7 +313,7 @@ function PasswordCard({ changed, twoStepOn, onChange }) {
   const [show, setShow] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const min = twoStepOn ? 8 : 15;
+  const min = 8;
 
   return (
     <section className="card admin-card">
@@ -342,7 +342,7 @@ function PasswordCard({ changed, twoStepOn, onChange }) {
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShow(!show)}>{show ? "Hide" : "Show"}</button>
           </div>
           <span className="field-hint">
-            At least {min} characters{twoStepOn ? "" : " (8 once two-step sign-in is on)"}. A short phrase works well. Passwords found in data breaches are refused.
+            At least {min} characters. A short phrase works well. Passwords found in data breaches are refused.
           </span>
         </label>
         {error && <div className="error-text" role="alert">{error}</div>}

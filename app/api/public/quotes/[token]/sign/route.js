@@ -5,6 +5,7 @@ import { clientInfo } from "@/lib/security/crypto.js";
 import { loadLink, linkContext, recordSignature, bookQuote, startCheckout } from "@/lib/payments/flow.js";
 import { cleanSignerName } from "@/lib/payments/math.js";
 import { queueAndSend } from "@/lib/email/outbox.js";
+import { rentalConflicts } from "@/lib/capacity.js";
 
 /*
  * Public: a client signs a quote from its link. The deposit is worked out here
@@ -48,6 +49,17 @@ export async function POST(request, { params }) {
   // the client signs exactly the version they were looking at
   if (String(b.fingerprint || "") !== state.fingerprint) {
     return NextResponse.json({ error: "This quote was just updated. Reload the page to see the latest version, then sign.", stale: true }, { status: 409 });
+  }
+
+  // a rented piece someone else booked since this quote went out can't be promised twice
+  const taken = await rentalConflicts(sql, inv);
+  if (taken.length) {
+    const t = taken[0];
+    const what = t.missing ? "One of the rented pieces on this quote" : `The ${t.name}`;
+    return NextResponse.json({
+      error: `${what} is no longer free for that date. Call or message the studio: they'll offer another option before you sign.`,
+      rentals: true,
+    }, { status: 409 });
   }
 
   try {

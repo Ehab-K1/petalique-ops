@@ -4,6 +4,7 @@ import { db, getBusiness } from "@/lib/db";
 import InvoicesClient from "@/components/InvoicesClient";
 import { todayISO } from "@/lib/dates";
 import { getEmails, emailReadiness } from "@/lib/email/outbox.js";
+import { getRentalItems } from "@/lib/capacity.js";
 
 export const dynamic = "force-dynamic";
 
@@ -124,6 +125,7 @@ export default async function InvoicesPage({ searchParams }) {
           termsDays={Number(business.payment_terms_days) || 0}
           quoteDays={Number(business.quote_valid_days) || 0}
           emailReady={emailReady}
+          rentals={plain((await getRentalItems(sql)).map((r) => ({ id: r.id, name: r.name, quantity: r.quantity, price: r.price === null ? null : Number(r.price) })))}
         />
       </div>
     </>

@@ -19,6 +19,8 @@ import PrivacySettings from "@/components/admin/PrivacySettings";
 import PaymentsSettings from "@/components/admin/PaymentsSettings";
 import ShopifySettings from "@/components/admin/ShopifySettings";
 import EmailsSettings from "@/components/admin/EmailsSettings";
+import LimitsSettings from "@/components/admin/LimitsSettings";
+import { getLimits, upcomingLimits } from "@/lib/capacity.js";
 import { getEmails, emailReadiness } from "@/lib/email/outbox.js";
 import { getShopify, shopifyConfig } from "@/lib/shopify/sync.js";
 import { getPayments } from "@/lib/payments/config.js";
@@ -38,6 +40,7 @@ const TABS = [
   ["privacy", "Privacy", "Your privacy notice, how long information is kept, and the record of any privacy incidents."],
   ["payments", "Payments", "Clients sign quotes and pay deposits and balances by card from their link."],
   ["emails", "Emails", "What the app emails clients, from your own address, in your words."],
+  ["limits", "Limits", "How much you take on in a day, a weekend, a week or a month."],
   ["store", "Online store", "Orders from your Shopify store land on the board by themselves."],
   ["brand", "Brand", "The sign-in page and the names this copy of the app carries."],
   ["catalog", "Catalog", "Products and add-ons on the public order form."],
@@ -114,6 +117,8 @@ export default async function SettingsPage({ searchParams }) {
         lastEvent={lastEvent}
       />
     );
+  } else if (tab === "limits") {
+    body = <LimitsSettings limits={await getLimits(sql)} upcoming={plain(await upcomingLimits(sql, 42))} />;
   } else if (tab === "emails") {
     const settings = await getEmails(sql);
     let recent = [];

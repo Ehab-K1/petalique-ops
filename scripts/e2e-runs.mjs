@@ -43,7 +43,7 @@ const admin = await owner();
 // a day of its own, so each run of these checks starts from an empty day
 const date = new Date(Date.now() + (30 + (Date.now() % 600)) * 86400000).toISOString().slice(0, 10);
 const emails0 = q(`SELECT value FROM settings WHERE key = 'emails'`)[0]?.value || null;
-await admin("POST", "/api/settings", { emails: { fromAddress: "studio@petalique.test", fromName: "Pétalique Flora", off: [] } });
+await admin("POST", "/api/settings", { emails: { fromAddress: "studio@petalique.test", fromName: "Pétalique Flora", off: [], dailyLimit: 5000 } });
 await admin("POST", "/api/settings", { emails: { enabled: true } });
 
 async function order(first, over = {}) {

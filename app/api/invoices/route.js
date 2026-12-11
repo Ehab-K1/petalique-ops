@@ -12,6 +12,7 @@ import { createOrderFromDocument, carryQuotePayments } from "@/lib/documents";
 import { fingerprint } from "@/lib/payments/math.js";
 import { closeOpenCheckouts } from "@/lib/payments/flow.js";
 import { getEmails, emailReadiness, queueAndSend, validEmail } from "@/lib/email/outbox.js";
+import { syncRentalBookings, moveRentalBookings } from "@/lib/capacity.js";
 
 /* Keep a quote's sales deal in step: sent → Quote/Proposal Sent, accepted → won + order. */
 async function syncQuoteToDeal(sql, user, invoiceId) {
@@ -59,13 +60,22 @@ function toISODate(d) {
 function cleanItems(items) {
   if (!Array.isArray(items)) return [];
   return items
-    .map((it) => ({
-      section: String(it.section || "").trim().slice(0, 100),
-      name: String(it.name ?? it.desc ?? "").trim().slice(0, 160),
-      detail: String(it.detail || "").trim().slice(0, 400),
-      qty: Math.max(0, Number(it.qty) || 0),
-      price: Math.max(0, Number(it.price) || 0),
-    }))
+    .map((it) => {
+      const line = {
+        section: String(it.section || "").trim().slice(0, 100),
+        name: String(it.name ?? it.desc ?? "").trim().slice(0, 160),
+        detail: String(it.detail || "").trim().slice(0, 400),
+        qty: Math.max(0, Number(it.qty) || 0),
+        price: Math.max(0, Number(it.price) || 0),
+      };
+      // a rental line: which piece, for which day (empty day: the first event day)
+      const rentalId = parseInt(it.rental_id, 10);
+      if (rentalId > 0) {
+        line.rental_id = rentalId;
+        line.rental_date = /^\d{4}-\d{2}-\d{2}$/.test(String(it.rental_date || "")) ? it.rental_date : "";
+      }
+      return line;
+    })
     .filter((it) => it.name);
 }
 
@@ -158,6 +168,7 @@ export async function POST(request) {
   await logActivity(sql, user, "created", "invoice", rows[0].id,
     `created ${number} for ${String(b.customer_name).trim()}`);
   if (kind === "invoice" && b.order_id) await carryQuotePayments(sql, rows[0].id);
+  await syncRentalBookings(sql, rows[0].id);
   if (b.opportunity_id) {
     const oid = parseInt(b.opportunity_id, 10);
     await sql`UPDATE opportunities SET quote_id = COALESCE(quote_id, ${rows[0].id}), customer_id = COALESCE(customer_id, ${customerId}) WHERE id = ${oid}`;
@@ -184,6 +195,7 @@ export async function PATCH(request) {
     const [inv] = await sql`UPDATE invoices SET deleted_at = NULL WHERE id = ${b.id} RETURNING number, order_id`;
     if (inv?.order_id) await syncOrderPayment(sql, inv.order_id);
     await logActivity(sql, user, "restored", "invoice", parseInt(b.id, 10), `restored ${inv?.number || `invoice #${b.id}`}`);
+    await syncRentalBookings(sql, parseInt(b.id, 10));
     return NextResponse.json({ ok: true });
   }
 
@@ -232,6 +244,7 @@ export async function PATCH(request) {
   if (b.status !== undefined) {
     const [inv] = await sql`SELECT number, status, order_id, kind FROM invoices WHERE id = ${b.id}`;
     await sql`UPDATE invoices SET status = ${b.status} WHERE id = ${b.id}`;
+    await syncRentalBookings(sql, parseInt(b.id, 10)); // declined or void lets rented pieces go; accepted books them
     if (globalThis.__pfSchemaReady7 && ["accepted", "declined", "void", "expired"].includes(b.status)) {
       await sql`UPDATE invoices SET change_request = '', change_request_at = NULL WHERE id = ${b.id} AND change_request <> ''`;
       if (b.status !== "accepted") await closeOpenCheckouts(sql, parseInt(b.id, 10));
@@ -291,6 +304,7 @@ export async function PATCH(request) {
       // editing is the studio's answer to "Ask for changes"
       if (before.change_request) await sql`UPDATE invoices SET change_request = '', change_request_at = NULL WHERE id = ${b.id}`;
     }
+    await syncRentalBookings(sql, parseInt(b.id, 10));
   }
 
   // convert quote → invoice
@@ -312,6 +326,9 @@ export async function PATCH(request) {
     if (inv.opportunity_id) await sql`UPDATE invoices SET opportunity_id = ${inv.opportunity_id} WHERE id = ${rows[0].id}`;
     await sql`UPDATE invoices SET status = 'accepted' WHERE id = ${b.id}`;
     await carryQuotePayments(sql, rows[0].id, inv.id);
+    // the rented pieces go with it
+    await moveRentalBookings(sql, inv.id, rows[0].id);
+    await syncRentalBookings(sql, rows[0].id);
     await logActivity(sql, user, "converted", "invoice", rows[0].id,
       `converted ${inv.number} into ${number}`);
     return NextResponse.json({ ok: true, ...rows[0] });
@@ -355,6 +372,7 @@ export async function DELETE(request) {
   }
   const [inv] = await sql`UPDATE invoices SET deleted_at = now() WHERE id = ${b.id} RETURNING number, order_id`;
   if (inv?.order_id) await syncOrderPayment(sql, inv.order_id);
+  await syncRentalBookings(sql, parseInt(b.id, 10));
   await logActivity(sql, user, "deleted", "invoice", parseInt(b.id, 10),
     `moved ${inv?.number || `invoice #${b.id}`} to trash`);
   return NextResponse.json({ ok: true, undoable: true });

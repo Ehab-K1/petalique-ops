@@ -2343,3 +2343,64 @@ form.stack > .link-btn { align-self: flex-start; }
 .link-btn.danger { color: var(--bad); }
 .run-empty p { margin: 0 0 8px; font-size: 14px; line-height: 1.55; }
 .run-empty p:last-child { margin-bottom: 0; }
+
+/* the quote editor: rental lines and date limits */
+.line-adds { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.rent-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--rule); font-size: 12.5px; }
+.rent-tag { font-weight: 700; color: var(--stem); background: var(--stem-tint); border-radius: 99px; padding: 2px 9px; }
+.rent-day { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
+.rent-day span { color: var(--ink-soft); }
+.rent-day input { width: auto; padding: 4px 8px; font-size: 12.5px; }
+.rent-hint { font-size: 12px; }
+.rent-note { flex-basis: 100%; }
+.rent-ok { color: var(--stem); font-weight: 600; }
+.rent-bad { color: var(--bad); font-weight: 600; }
+.limit-notes { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.limit-notes li { font-size: 13px; padding: 9px 12px; border-radius: 10px; background: var(--fill); color: var(--ink); }
+.limit-notes li.full { background: var(--marigold-tint); color: var(--marigold-ink); font-weight: 600; }
+.limit-notes li.over { background: var(--bad-tint); color: var(--bad); font-weight: 600; }
+
+/* Inventory → Rentals */
+.rent-week { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin-bottom: 18px; }
+@media (max-width: 900px) { .rent-week { grid-template-columns: minmax(0, 1fr); } }
+.rent-empty { margin: 0; font-size: 13.5px; }
+.rent-list { list-style: none; margin: 0; padding: 0; }
+.rent-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--rule); font-size: 14px; }
+.rent-row:last-child { border-bottom: none; }
+.rent-row-main { min-width: 0; }
+.rent-row-sub { font-size: 12.5px; margin-top: 2px; }
+.rent-recent { margin-top: 10px; font-size: 13px; }
+.rent-recent summary { cursor: pointer; color: var(--ink-soft); font-weight: 600; }
+.piece-form { display: grid; grid-template-columns: 2fr repeat(4, minmax(0, 1fr)); gap: 10px; align-items: end; margin-bottom: 16px; }
+.piece-form .field { margin: 0; }
+.piece-form .piece-notes, .piece-form .piece-hint, .piece-form .form-foot { grid-column: 1 / -1; }
+.piece-form .piece-hint { margin: 0; }
+.piece-form .form-foot { margin-top: 0; justify-content: flex-end; }
+@media (max-width: 800px) { .piece-form { grid-template-columns: repeat(2, minmax(0, 1fr)); } .piece-form .piece-name { grid-column: 1 / -1; } }
+.dtable.pieces tr.is-off td { opacity: 0.55; }
+.dtable .nowrap { white-space: nowrap; }
+
+/* Settings → Limits */
+.limit-rows { display: grid; gap: 12px; margin: 14px 0 4px; }
+.limit-row {
+  border: 1px solid var(--rule); border-radius: 12px; margin: 0; padding: 12px;
+  display: grid; grid-template-columns: minmax(0, 2.1fr) 80px minmax(0, 1fr) minmax(0, 1.2fr) 28px; gap: 10px; align-items: end;
+}
+.limit-row .field { margin: 0; }
+.limit-row .limit-words { grid-column: 1 / 5; }
+.limit-row .limit-x { grid-column: 5; grid-row: 1; align-self: center; }
+@media (max-width: 700px) {
+  .limit-row { grid-template-columns: minmax(0, 1fr) 90px 28px; }
+  .limit-row .limit-words { grid-column: 1 / 3; }
+  .limit-row .limit-x { grid-column: 3; }
+}
+.limit-up { list-style: none; margin: 0; padding: 0; }
+.limit-up li { display: flex; justify-content: space-between; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--rule); font-size: 13.5px; }
+.limit-up li.full span { color: var(--marigold-ink); font-weight: 600; }
+.limit-up li.over span { color: var(--bad); font-weight: 600; }
+
+/* Account: the calendar link */
+.cal-link { margin: 12px 0; padding: 12px; border-radius: 12px; background: var(--fill); display: grid; gap: 8px; }
+.cal-link .webhook-url { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.cal-help { margin: 4px 0 12px; padding-left: 18px; font-size: 13px; color: var(--ink-soft); line-height: 1.6; }

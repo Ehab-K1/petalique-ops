@@ -80,7 +80,7 @@ await check("emails won't switch on until there's an address to send from; a tes
   assert.equal(r.status, 400);
   assert.equal(r.data.emails.enabled, false);
   assert.equal((await setEmails({ fromAddress: "not-an-address" })).status, 400);
-  const ok = await setEmails({ fromName: "Pétalique Flora", fromAddress: "studio@petalique.test", replyTo: "", reviewUrl: "https://g.page/r/e2e-test/review", dailyLimit: 100, reminders: { before: 7, onDay: true, after: 2 } });
+  const ok = await setEmails({ fromName: "Pétalique Flora", fromAddress: "studio@petalique.test", replyTo: "", reviewUrl: "https://g.page/r/e2e-test/review", dailyLimit: 5000, reminders: { before: 7, onDay: true, after: 2 } });
   assert.equal(ok.status, 200, JSON.stringify(ok.data));
   assert.equal((await setEmails({ enabled: true })).data.emails.enabled, true);
   const t = await admin("POST", "/api/settings", { emailTest: "booked" });
@@ -343,7 +343,7 @@ await check("past the daily limit an email waits instead of going out", async ()
   assert.match(r.data.error, /limit/);
   assert.equal(q(`SELECT status FROM email_outbox WHERE invoice_id = ${F.id}`)[0].status, "queued");
   exec(`DELETE FROM email_outbox WHERE payload ? 'e2e_filler'`);
-  await setEmails({ dailyLimit: 100 });
+  await setEmails({ dailyLimit: 5000 });
 });
 
 await check("a quote with no deposit is booked and confirmed by email as soon as it's signed", async () => {

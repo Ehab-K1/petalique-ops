@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { db, getBusiness } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
 import { logActivity } from "@/lib/activity";
-import { clientInfo, unseal, sha256 } from "@/lib/security/crypto.js";
+import { clientInfo, unseal, sha256, randomToken } from "@/lib/security/crypto.js";
 import { checkNewPassword, hashPassword, verifyPassword } from "@/lib/security/passwords.js";
 import { endAllSessions } from "@/lib/security/sessions.js";
 import { getSecurity, requires2fa } from "@/lib/security/policy.js";
@@ -21,6 +21,8 @@ import {
  *   2fa_confirm       { setup, code }        turn two-step on; returns recovery codes (shown once)
  *   2fa_recovery      { password }           replace your recovery codes
  *   2fa_disable       { password, code }     turn two-step off (not when the studio requires it)
+ *   calendar_new                             a private calendar link (a new one replaces the old)
+ *   calendar_off                             no calendar link
  */
 const bad = (error, status = 400) => NextResponse.json({ error }, { status });
 
@@ -158,6 +160,19 @@ export async function POST(request) {
       }
       await sql`UPDATE users SET totp_secret = NULL, totp_enabled_at = NULL, totp_last_step = 0, recovery_codes = '[]'::jsonb WHERE id = ${user.id}`;
       await logActivity(sql, user, "updated", "user", user.id, "turned off two-step sign-in");
+      return NextResponse.json({ ok: true });
+    }
+    case "calendar_new": {
+      if (!globalThis.__pfSchemaReady8) return bad("The app is updating. Try again in a minute.", 503);
+      const token = randomToken(24);
+      await sql`UPDATE users SET calendar_token = ${token} WHERE id = ${user.id}`;
+      await logActivity(sql, user, "updated", "user", user.id, "made a new calendar link");
+      return NextResponse.json({ ok: true, token });
+    }
+    case "calendar_off": {
+      if (!globalThis.__pfSchemaReady8) return bad("The app is updating. Try again in a minute.", 503);
+      await sql`UPDATE users SET calendar_token = NULL WHERE id = ${user.id}`;
+      await logActivity(sql, user, "updated", "user", user.id, "turned off their calendar link");
       return NextResponse.json({ ok: true });
     }
     default:

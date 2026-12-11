@@ -12,6 +12,7 @@ import { getShopify, saveShopify, importShopifyOrder } from "@/lib/shopify/sync.
 import { sampleShopifyOrder } from "@/lib/shopify/parse.js";
 import { getEmails, saveEmails, queueEmail, processOutbox, emailReadiness } from "@/lib/email/outbox.js";
 import { KINDS } from "@/lib/email/templates.js";
+import { getLimits, saveLimits } from "@/lib/capacity.js";
 
 const NUMERIC = new Set(["tax_rate", "deposit_pct", "payment_terms_days", "quote_valid_days"]);
 const LIMITS = { tax_rate: [0, 30], deposit_pct: [0, 100], payment_terms_days: [0, 365], quote_valid_days: [0, 365] };
@@ -194,6 +195,16 @@ export async function POST(request) {
     if (current.reviewUrl !== next.reviewUrl) words.push(next.reviewUrl ? "set the review link" : "removed the review link");
     if (words.length) await logActivity(sql, user, "updated", "settings", null, `emails: ${words.join("; ")}`);
     return NextResponse.json({ ok: true, emails: next });
+  }
+
+  // Date limits: { limits: [{ id?, label, counts: "items" | "events", words, period, max }] }
+  if (b.limits) {
+    const before = await getLimits(sql);
+    const next = await saveLimits(sql, b.limits);
+    if (JSON.stringify(before) !== JSON.stringify(next)) {
+      await logActivity(sql, user, "updated", "settings", null, `date limits: ${next.length ? next.map((r) => `${r.label} ${r.max} a ${r.period}`).join("; ") : "none"}`);
+    }
+    return NextResponse.json({ ok: true, limits: next });
   }
 
   // A sample of one email, to the signed-in admin's own address: { emailTest: "booked" }

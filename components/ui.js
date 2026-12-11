@@ -81,19 +81,19 @@ export function statusLabel(status) {
 
 export function FreshMeter({ intakeDate }) {
   const days = daysSince(intakeDate);
-  let color = "#2f4a3a";
+  let color = "var(--fm-ok, #2f4a3a)";
   let label = "Fresh";
   let dots = 5;
-  if (days > 7) { color = "#a3402a"; label = "Aging fast"; dots = 1; }
-  else if (days > 5) { color = "#8a5f1c"; label = "Use soon"; dots = 2; }
-  else if (days > 3) { color = "#8a5f1c"; label = "Good"; dots = 3; }
+  if (days > 7) { color = "var(--fm-bad, #a3402a)"; label = "Aging fast"; dots = 1; }
+  else if (days > 5) { color = "var(--fm-warn, #8a5f1c)"; label = "Use soon"; dots = 2; }
+  else if (days > 3) { color = "var(--fm-warn, #8a5f1c)"; label = "Good"; dots = 3; }
   return (
     <span className="fresh-meter" title={`${days} days since intake`}>
       {[0, 1, 2, 3, 4].map((i) => (
         <span
           key={i}
           className="fresh-dot"
-          style={{ background: i < dots ? color : "#e5dccf" }}
+          style={{ background: i < dots ? color : "var(--fm-off, #e5dccf)" }}
         />
       ))}
       <span style={{ fontSize: 12, fontWeight: 550, color, marginLeft: 4 }}>
@@ -105,19 +105,20 @@ export function FreshMeter({ intakeDate }) {
 
 /* Petalique flower mark — used on login, invoices and the public order form */
 export function BloomMark({ size = 26, light = false }) {
-  const petal = light ? "#ffffff" : "#7c222a";
-  const heart = light ? "#e9c98f" : "#af7d2f";
+  // the colours come from CSS variables so the mark stays visible on the dark theme; the fallbacks are the light-theme colours
+  const petal = light ? "#ffffff" : "var(--mark-petal, #7c222a)";
+  const heart = light ? "#e9c98f" : "var(--mark-heart, #af7d2f)";
   return (
     <svg viewBox="0 0 48 48" width={size} height={size} className="brand-mark" aria-hidden="true">
       {[0, 72, 144, 216, 288].map((r) => (
         <ellipse
           key={r}
           cx="24" cy="13" rx="7.5" ry="11"
-          fill={petal} opacity={light ? 0.92 : 0.88}
+          style={{ fill: petal }} opacity={light ? 0.92 : 0.88}
           transform={`rotate(${r} 24 24)`}
         />
       ))}
-      <circle cx="24" cy="24" r="5.5" fill={heart} />
+      <circle cx="24" cy="24" r="5.5" style={{ fill: heart }} />
     </svg>
   );
 }
@@ -182,7 +183,11 @@ export function RevExpChart({ data, height = 150 }) {
   );
 }
 
-const DONUT_COLORS = ["#7c222a", "#af7d2f", "#2f4a3a", "#c8848c", "#5a1c24", "#8f877d"];
+// each colour reads a CSS variable (set for the dark theme in app/dark.css) and falls back to the light-theme colour
+const DONUT_COLORS = [
+  "var(--donut-1, #7c222a)", "var(--donut-2, #af7d2f)", "var(--donut-3, #2f4a3a)",
+  "var(--donut-4, #c8848c)", "var(--donut-5, #5a1c24)", "var(--donut-6, #8f877d)",
+];
 
 export function Donut({ data, size = 132 }) {
   // data: [{ label, value }]
@@ -193,7 +198,7 @@ export function Donut({ data, size = 132 }) {
   return (
     <div className="donut-wrap">
       <svg viewBox="0 0 110 110" width={size} height={size} className="donut-ring">
-        <circle cx="55" cy="55" r={R} fill="none" stroke="#ebe3d6" strokeWidth="13" />
+        <circle cx="55" cy="55" r={R} fill="none" style={{ stroke: "var(--donut-track, #ebe3d6)" }} strokeWidth="13" />
         {data.map((d, i) => {
           const frac = d.value / total;
           const dash = `${frac * C} ${C}`;
@@ -204,7 +209,7 @@ export function Donut({ data, size = 132 }) {
             <circle
               key={i}
               cx="55" cy="55" r={R} fill="none"
-              stroke={DONUT_COLORS[i % DONUT_COLORS.length]}
+              style={{ stroke: DONUT_COLORS[i % DONUT_COLORS.length] }}
               strokeWidth="13"
               strokeDasharray={dash}
               strokeDashoffset={offset}
@@ -215,10 +220,10 @@ export function Donut({ data, size = 132 }) {
             </circle>
           );
         })}
-        <text x="55" y="53" textAnchor="middle" fontSize="19" fontWeight="500" fill="#1f2a23" className="donut-num">
+        <text x="55" y="53" textAnchor="middle" fontSize="19" fontWeight="500" style={{ fill: "var(--donut-num, #1f2a23)" }} className="donut-num">
           {data.reduce((s, d) => s + d.value, 0)}
         </text>
-        <text x="55" y="67" textAnchor="middle" fontSize="7" fill="#8f877d" letterSpacing="1.2">
+        <text x="55" y="67" textAnchor="middle" fontSize="7" style={{ fill: "var(--donut-cap, #8f877d)" }} letterSpacing="1.2">
           TOTAL
         </text>
       </svg>
@@ -243,8 +248,8 @@ export function Leaderboard({ rows, valueKey = "value", labelKey = "label", fmt 
         <div key={i} style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <span style={{
             width: 22, height: 22, borderRadius: 99, flexShrink: 0,
-            background: i === 0 ? "#f4e8d2" : "#ece6dc",
-            color: i === 0 ? "#8a5f1c" : "#5f574f",
+            background: i === 0 ? "var(--lb-1-bg, #f4e8d2)" : "var(--lb-bg, #ece6dc)",
+            color: i === 0 ? "var(--lb-1-ink, #8a5f1c)" : "var(--lb-ink, #5f574f)",
             display: "inline-flex", alignItems: "center", justifyContent: "center",
             fontSize: 11.5, fontWeight: 700,
           }}>
@@ -257,7 +262,7 @@ export function Leaderboard({ rows, valueKey = "value", labelKey = "label", fmt 
               style={{
                 width: `${((Number(r[valueKey]) || 0) / max) * 100}%`,
                 animationDelay: `${i * 0.08}s`,
-                background: i === 0 ? "#af7d2f" : undefined,
+                background: i === 0 ? "var(--lb-bar, #af7d2f)" : undefined,
               }}
             />
           </div>

@@ -16,6 +16,7 @@
   --brand-tint: #f6e7e5;
   --brand-line: #ebcfcb;
   --brand-ink: #3a1418;
+  --brand-text: var(--brand);   /* the ribbon colour used for writing, links and thin lines; the dark theme brightens it */
 
   /* paper — the table, the sheet laid on it, and the cards placed on the sheet */
   --table: #ece4d6;

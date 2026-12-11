@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import CommandPalette from "./CommandPalette";
 import NotificationBell from "./NotificationBell";
 import LiveSync from "./LiveSync";
+import ThemeSwitch from "./ThemeSwitch";
 import { BRAND } from "@/lib/brand";
 import {
   IconDashboard, IconFlower, IconFile, IconBanknote, IconUsers, IconUser,
@@ -173,6 +174,7 @@ export default function Nav({ user }) {
         })}
       </nav>
       <div className="side-foot">
+        <ThemeSwitch />
         <a href="/order" target="_blank" rel="noreferrer" className="side-link side-link-dim">
           <span className="side-icon"><IconExternal size={15} /></span>
           Customer order form

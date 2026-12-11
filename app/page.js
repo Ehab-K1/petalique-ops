@@ -382,7 +382,7 @@ export default async function Dashboard() {
               <RevExpChart data={series} height={96} />
               <div className="muted" style={{ marginTop: 8, display: "flex", gap: 16 }}>
                 <span><span className="legend-dot" style={{ background: "var(--accent)" }} />Revenue</span>
-                <span><span className="legend-dot" style={{ background: "#d7c2a6" }} />Expenses</span>
+                <span><span className="legend-dot" style={{ background: "var(--exp, #d7c2a6)" }} />Expenses</span>
                 <span style={{ marginLeft: "auto" }}>last 12 months</span>
               </div>
             </div>

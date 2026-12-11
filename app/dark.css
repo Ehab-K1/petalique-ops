@@ -1,0 +1,154 @@
+/*
+ * Dark theme
+ * ----------
+ * Near-black, not an inversion of the light one: the linen behind the sheet goes to true black,
+ * the working sheet and its cards are neutral blacks a step apart, and the ribbon red turns deeper
+ * and richer. Reds that sit on a fill (buttons, chips, badges) stay deep; red used as writing,
+ * links and thin lines uses --brand-text, a brighter red that still clears 4.5:1 on black.
+ *
+ * Nothing here changes the light theme. It applies only while <html data-theme="dark">, which the
+ * layout sets from the person's saved choice (the switch in the menu), and only on screen, so
+ * printing always comes out light. Customer-facing pages never get the attribute.
+ */
+@media screen {
+
+/* ---- palette ---- */
+html[data-theme="dark"] {
+  color-scheme: dark;       /* native date pickers, scrollbars and form controls follow */
+
+  --brand: #9c1d32;         /* deep ribbon red: fills behind white text */
+  --brand-deep: #b52440;    /* its hover */
+  --brand-text: #e24b62;    /* the same red, brightened to read as writing on black */
+  --brand-mark: #c2283f;    /* bars, dots and thin lines: deeper than the writing red, still 3:1 on a card */
+  --brand-tint: #2a0c12;
+  --brand-line: #55202b;
+  --brand-ink: #f0c4c9;
+  --on-fill: #fff;
+
+  --table: #000000;         /* behind the sheet */
+  --table-deep: #000000;
+  --sheet: #0e0e0e;
+  --card: #171717;
+  --thread: #3a3a3a;
+
+  --stem: #6fae8c;
+  --stem-tint: #0f1c15;
+  --marigold: #d4a24c;
+  --marigold-ink: #e6bd6c;
+  --marigold-tint: #1f1807;
+  --rose: #b9777f;
+  --rose-tint: #261015;
+  --wine: #e8788a;
+
+  --ink: #f2efea;
+  --ink-soft: #b3afa8;
+  --ink-faint: #8a867f;
+  --rule: #262626;
+  --rule-strong: #3a3a3a;
+  --hover: #1e1e1e;
+  --fill: #080808;          /* quiet wells: recessed rather than raised */
+
+  --bad: #ef7a62;
+  --bad-tint: #2a130e;
+
+  --shadow-float: 0 1px 2px rgba(0, 0, 0, 0.6), 0 16px 36px -10px rgba(0, 0, 0, 0.9);
+  --shadow-lift: 0 1px 1px rgba(0, 0, 0, 0.5), 0 6px 16px -8px rgba(0, 0, 0, 0.8);
+
+  /* charts and small meters that draw their own colours (components/ui.js) */
+  --fm-ok: #6fae8c; --fm-warn: #e6bd6c; --fm-bad: #ef7a62; --fm-off: #333333;
+  --donut-track: #262626; --donut-num: #f2efea; --donut-cap: #8a867f;
+  --donut-1: #c2283f; --donut-2: #d4a24c; --donut-3: #6fae8c; --donut-4: #d98a92; --donut-5: #7d1a2b; --donut-6: #6f6a63;
+  --lb-1-bg: #261e0b; --lb-1-ink: #e6bd6c; --lb-bg: #222222; --lb-ink: #b3afa8; --lb-bar: #d4a24c;
+  --mark-petal: #c2283f; --mark-heart: #d4a24c;
+  --exp: #5a5650;           /* spending bars, quieter than the sales bars */
+}
+
+html[data-theme="dark"] ::selection { background: #5a1a26; color: #fff; }
+
+/* ---- the shell ---- */
+html[data-theme="dark"] ::-webkit-scrollbar-thumb { background: #3a3a3a; }
+html[data-theme="dark"] ::-webkit-scrollbar-thumb:hover { background-color: #555555; }
+html[data-theme="dark"] .side-nav::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.16); }
+html[data-theme="dark"] .side-link { color: #d4d0ca; }
+html[data-theme="dark"] .side-link-dim { color: var(--ink-soft); }
+html[data-theme="dark"] .side-link:hover { background: rgba(255, 255, 255, 0.07); color: var(--ink); }
+html[data-theme="dark"] .side-link.active { color: var(--brand-text); box-shadow: none; }
+html[data-theme="dark"] .side-foot { border-top-color: rgba(255, 255, 255, 0.09); }
+html[data-theme="dark"] .sheet-bg { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.07); }
+html[data-theme="dark"] .topbar-inner { border-bottom-color: rgba(255, 255, 255, 0.07); }
+html[data-theme="dark"] .topbar-search { background: var(--fill); }
+html[data-theme="dark"] .topbar-search:hover { background: #141414; }
+html[data-theme="dark"] .bell-btn:hover { background: var(--hover); }
+html[data-theme="dark"] .drawer-overlay { background: rgba(0, 0, 0, 0.65); }
+
+/* ---- forms, buttons, chips ---- */
+html[data-theme="dark"] input:hover, html[data-theme="dark"] select:hover, html[data-theme="dark"] textarea:hover { border-color: #555555; }
+html[data-theme="dark"] input:focus, html[data-theme="dark"] select:focus, html[data-theme="dark"] textarea:focus {
+  border-color: var(--brand-text); box-shadow: 0 0 0 3px rgba(226, 75, 98, 0.22);
+}
+html[data-theme="dark"] :focus-visible { outline-color: var(--brand-text); }
+html[data-theme="dark"] select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23b3afa8' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+}
+html[data-theme="dark"] select.quiet:disabled { background-image: none; }
+html[data-theme="dark"] .btn-ghost:hover, html[data-theme="dark"] .btn.btn-ghost:hover { border-color: #555555; }
+html[data-theme="dark"] .btn.btn-gold, html[data-theme="dark"] .btn-gold { color: #1a1204; }
+html[data-theme="dark"] .btn.btn-bad, html[data-theme="dark"] .btn-bad { color: #1f0b07; }
+html[data-theme="dark"] .btn.btn-bad:hover, html[data-theme="dark"] .btn-bad:hover { background: #f59a85; border-color: #f59a85; }
+html[data-theme="dark"] .task-check.done { color: #07130d; }
+html[data-theme="dark"] .chip:hover { border-color: #555555; }
+html[data-theme="dark"] .filter-toggle.on { border-color: #555555; }
+html[data-theme="dark"] .role-opt:hover { border-color: #555555; }
+html[data-theme="dark"] .role-opt.on, html[data-theme="dark"] .photo-add:hover { border-color: var(--brand-text); }
+html[data-theme="dark"] .filter-panel { background: var(--fill); }
+html[data-theme="dark"] .seg { background: var(--fill); }
+html[data-theme="dark"] .seg button.on, html[data-theme="dark"] .seg .seg-link.on { background: #2a2a2a; box-shadow: none; }
+html[data-theme="dark"] .live-idle .live-dot-core, html[data-theme="dark"] .live-paused .live-dot-core { background: #5a5a5a; }
+
+/* ---- overlays, toasts ---- */
+html[data-theme="dark"] .modal-overlay, html[data-theme="dark"] .palette-overlay { background: rgba(0, 0, 0, 0.72); }
+html[data-theme="dark"] .toast { background: #f2efea; color: #161616; }
+html[data-theme="dark"] .toast-err { background: var(--bad); color: #1f0b07; }
+html[data-theme="dark"] .toast-action { background: rgba(0, 0, 0, 0.1); color: #161616; }
+html[data-theme="dark"] .toast-action:hover { background: rgba(0, 0, 0, 0.18); }
+
+/* ---- red as a data mark or thin line: a mid red, so it shows on black without turning pink ---- */
+html[data-theme="dark"] :is(.kpi-bar > span, .notice-dot, .status.st-confirmed i, .status-select.s-accepted i, .status.tone-brand i,
+  .chart-bar.is-now, .chart-bars .bar, .progress-fill, .funnel-fill, .trend-bar, .lg-bar, .share-track span, .weekday-bar span,
+  .step.done .step-dot, .thread-bead) { background: var(--brand-mark); }
+html[data-theme="dark"] .step.done .step-dot { border-color: var(--brand-mark); }
+html[data-theme="dark"] .alert.alert-info::before { background: var(--brand-mark); }
+html[data-theme="dark"] .step.done::before, html[data-theme="dark"] .step.current::before { background: var(--brand-mark); }
+html[data-theme="dark"] .side-link.active::before, html[data-theme="dark"] .tl-item:first-child::before { background: var(--brand-mark); }
+html[data-theme="dark"] .tab.on::after, html[data-theme="dark"] .subnav a.on::after { background: var(--brand-mark); }
+html[data-theme="dark"] .tl-item::before, html[data-theme="dark"] .highlights li::before { border-color: var(--brand-mark); }
+html[data-theme="dark"] .board-col.drop, html[data-theme="dark"] .pipe-col.drop { border-color: var(--brand-mark); }
+html[data-theme="dark"] .role-opt.on { box-shadow: 0 0 0 3px var(--brand-tint); }
+
+/* ---- boards, calendar, charts ---- */
+html[data-theme="dark"] .board-col, html[data-theme="dark"] .pipe-col { background: var(--fill); }
+html[data-theme="dark"] .board-col.drop, html[data-theme="dark"] .pipe-col.drop { background: var(--brand-tint); }
+html[data-theme="dark"] .pipe-col.closed-won { background: #0b1710; }
+html[data-theme="dark"] .pipe-col.closed-lost { background: #190d0b; }
+html[data-theme="dark"] .cal-day.today { background: var(--brand-tint); }
+html[data-theme="dark"] .cal-event:hover { background: #3a1119; }
+html[data-theme="dark"] .dup-box { color: #ecd7a8; }
+html[data-theme="dark"] .chart-bar { background: #333333; }
+html[data-theme="dark"] .chart-bar.is-exp, html[data-theme="dark"] .trend-bar.out, html[data-theme="dark"] .lg-out { background: var(--exp); }
+html[data-theme="dark"] .trend-col:hover .trend-bar { background: #e24b62; }
+html[data-theme="dark"] .trend-col:hover .trend-bar.out { background: #7a756d; }
+html[data-theme="dark"] .trend-tip { background: #f2efea; color: #161616; }
+html[data-theme="dark"] .trend-tip .muted { color: rgba(22, 22, 22, 0.7); }
+html[data-theme="dark"] .skel { background: linear-gradient(90deg, #131313 0%, #1e1e1e 50%, #131313 100%); background-size: 200% 100%; }
+
+/* ---- sign-in: the red panel stays a deep red; its writing is already ivory ---- */
+html[data-theme="dark"] .login-art { background-color: #6a1323; }
+
+/* ---- paper stays paper: gift cards, the authenticator QR and recovery codes ---- */
+html[data-theme="dark"] .card-sheet {
+  --brand: #7a1e2a; --brand-text: #7a1e2a; --ink: #2b2220; --ink-soft: #6c605a; --ink-faint: #9a8d84; --rule: #ebe3d6; --rule-strong: #ddd2c2;
+}
+html[data-theme="dark"] .recovery-grid { background: var(--fill); }
+html[data-theme="dark"] .setup-qr { background: #fff; }   /* a QR code has to be dark on white to scan */
+
+}

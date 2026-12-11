@@ -8,6 +8,7 @@ import { fmtDate, fmtDateLong, money, StatusPill, localDateISO } from "./ui";
 import { Modal, toast, toastUndo } from "./client";
 import OrderForm, { orderToForm } from "./OrderForm";
 import Photos from "./Photos";
+import { reasonLabel } from "@/lib/runs-shared.js";
 
 const ORDER_PHOTO_KINDS = [
   ["reference", "What they asked for"],
@@ -39,7 +40,7 @@ function timeAgo(ts) {
   return new Date(ts).toLocaleDateString("en-CA", { month: "short", day: "numeric" });
 }
 
-export default function OrderDetail({ order, payments, invoices, activity, customer, customers, users, paid, photos = [], businessName = "", canDelete = true, storeUrl = "" }) {
+export default function OrderDetail({ order, payments, invoices, activity, customer, customers, users, paid, photos = [], businessName = "", canDelete = true, storeUrl = "", run = null }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [payOpen, setPayOpen] = useState(false);
@@ -201,6 +202,13 @@ export default function OrderDetail({ order, payments, invoices, activity, custo
             {order.product_types && <div className="row-sub">Products: {order.product_types}{order.quantity ? ` · Qty: ${order.quantity}` : ""}</div>}
             {order.addons && <div className="row-sub">Add-ons: {order.addons}</div>}
             {!isPickup && order.address && <div className="row-sub">Address: {order.address}</div>}
+            {!isPickup && run && (
+              <div className="row-sub">
+                On <Link className="link-green" href={`/orders/runs?date=${String(run.run_date).slice(0, 10)}`}>{run.name}</Link>
+                {run.courier_name ? ` with ${run.courier_name}` : ""}
+                {run.status === "failed" ? ` · couldn't deliver: ${reasonLabel(run.reason)}${run.note ? ` (“${run.note}”)` : ""}` : ""}
+              </div>
+            )}
             {order.phone && <div className="row-sub">Phone: {order.phone}{order.preferred_contact ? ` · prefers ${order.preferred_contact}` : ""}</div>}
             {order.email && <div className="row-sub">Email: {order.email}</div>}
             {order.notes && <div className="row-sub" style={{ marginTop: 6 }}>Note: {order.notes}</div>}

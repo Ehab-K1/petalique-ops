@@ -68,6 +68,15 @@ export default async function OrderDetailPage({ params }) {
     order.external_ref ? getShopify(sql) : Promise.resolve(null),
   ]);
   const storeUrl = store ? adminOrderUrl(store.shop, order.external_ref) : "";
+  // the delivery run this order is on (v8)
+  let run = null;
+  if (globalThis.__pfSchemaReady8) {
+    try {
+      [run] = await sql`SELECT r.id, r.name, r.courier_name, r.run_date::text AS run_date, s.status, s.reason, s.note, s.done_at
+        FROM delivery_stops s JOIN delivery_runs r ON r.id = s.run_id
+        WHERE s.order_id = ${id} AND r.deleted_at IS NULL ORDER BY s.id DESC LIMIT 1`;
+    } catch { run = null; }
+  }
 
   const paid = payments.reduce((s, p) => s + Number(p.amount || 0), 0);
   const invoicesWithTotals = invoices.map((inv) => ({
@@ -84,6 +93,7 @@ export default async function OrderDetailPage({ params }) {
         <OrderDetail
           canDelete={user.perms?.["records.delete"] !== false}
           storeUrl={storeUrl}
+          run={run ? plain(run) : null}
           order={plain(order)}
           payments={plain(payments)}
           invoices={plain(invoicesWithTotals)}

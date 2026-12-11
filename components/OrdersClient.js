@@ -266,6 +266,9 @@ export default function OrdersClient({ orders, customers, users, photoCounts = {
                 {new Date(g.d + "T12:00:00").toLocaleDateString("en-CA", { month: "long", day: "numeric" })}
                 {", "}{g.orders.length} order{g.orders.length === 1 ? "" : "s"}
               </span>
+              {!g.done && g.orders.some((o) => (o.fulfillment_type || "delivery") === "delivery" && !["cancelled", "delivered"].includes(o.status)) && (
+                <Link className="day-cards" href={`/orders/runs?date=${g.d}`}>Plan delivery runs</Link>
+              )}
               {!g.done && g.orders.some((o) => o.card_message && o.status !== "cancelled") && (
                 <Link className="day-cards" href={`/orders/cards?date=${g.d}`}>
                   Print {g.orders.filter((o) => o.card_message && o.status !== "cancelled").length} card{g.orders.filter((o) => o.card_message && o.status !== "cancelled").length === 1 ? "" : "s"}

@@ -128,9 +128,10 @@ test("session cookies: only our signature, only a full-length token", () => {
 
 test("password rules follow NIST 800-63B: length first, no composition rules, block the guessable", () => {
   const ctx = { email: "dana@petalique.ca", name: "Dana Fiore", studio: "Pétalique Flora" };
-  assert.equal(minLength(false), 15);
+  assert.equal(minLength(false), 8);
   assert.equal(minLength(true), 8);
-  assert.match(passwordProblem("Tr0ub4dor&3", ctx), /at least 15/);
+  assert.match(passwordProblem("Tr0ub4d", ctx), /at least 8/, "seven characters is too short");
+  assert.equal(passwordProblem("Tr0ub4d&", ctx), null, "eight characters is enough, with or without two-step");
   assert.equal(passwordProblem("Tr0ub4dor&3x", { ...ctx, has2fa: true }), null, "8+ with two-step is fine");
   assert.equal(passwordProblem("copper vase on the north window", ctx), null, "a phrase, no symbols needed");
   assert.equal(passwordProblem("lowercaseonlybutlong", ctx), null);
@@ -143,7 +144,7 @@ test("password rules follow NIST 800-63B: length first, no composition rules, bl
   assert.match(passwordProblem("DanaFiore2026!!!!", ctx), /name, your email/);
   assert.equal(passwordProblem("dana's peonies outlast every winter", ctx), null, "a name inside a real phrase is fine");
   assert.match(passwordProblem("x".repeat(MAX_LENGTH + 1) + "yz", ctx), /under 128/);
-  assert.match(passwordProblem("", ctx), /at least 15/);
+  assert.match(passwordProblem("", ctx), /at least 8/);
 });
 
 test("the starting password is recognised so it has to be changed", () => {

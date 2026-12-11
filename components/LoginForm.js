@@ -221,11 +221,11 @@ export default function LoginForm({ photo = "", allowRemember = true }) {
                   <span>New password</span>
                   <div className="input-with-action">
                     <input type={showPw ? "text" : "password"} value={newPassword} onChange={(e) => setNewPassword(e.target.value)}
-                      autoComplete="new-password" minLength={flow.minLength || 15} maxLength={128} autoFocus required />
+                      autoComplete="new-password" minLength={flow.minLength || 8} maxLength={128} autoFocus required />
                     <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowPw(!showPw)}>{showPw ? "Hide" : "Show"}</button>
                   </div>
                   <span className="field-hint">
-                    At least {flow.minLength || 15} characters. A short phrase is easiest to remember, like
+                    At least {flow.minLength || 8} characters. A short phrase is easiest to remember, like
                     “peonies for june weddings”. Passwords found in data breaches are refused.
                   </span>
                 </label>

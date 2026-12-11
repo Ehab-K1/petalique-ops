@@ -7,10 +7,13 @@ import RentalsClient from "@/components/RentalsClient";
 import { firstMedia } from "@/lib/media";
 import { todayISO, addDays } from "@/lib/dates";
 import { getRentalItems } from "@/lib/capacity.js";
+import { getRecipes, getVarieties, stemCosts, stemsOnHand, getCosting } from "@/lib/costing.js";
+import { recipeCost, norm } from "@/lib/costing-shared.js";
+import CostingClient from "@/components/CostingClient";
 
 export const dynamic = "force-dynamic";
 
-const TABS = [["stems", "Stems"], ["rentals", "Rentals"]];
+const TABS = [["stems", "Stems"], ["costs", "Recipes & costs"], ["rentals", "Rentals"]];
 
 export default async function InventoryPage({ searchParams }) {
   const user = await requireUser();
@@ -20,7 +23,35 @@ export default async function InventoryPage({ searchParams }) {
   const plain = (rows) => JSON.parse(JSON.stringify(rows));
 
   let body;
-  if (tab === "rentals") {
+  if (tab === "costs") {
+    const ready = !!globalThis.__pfSchemaReady8;
+    if (!ready) {
+      body = <p className="muted">The app is updating. Reload in a minute.</p>;
+    } else {
+      const [recipes, varieties, costs, onHand, costing, shipments, batches] = await Promise.all([
+        getRecipes(sql), getVarieties(sql), stemCosts(sql), stemsOnHand(sql), getCosting(sql),
+        sql`SELECT s.*, (SELECT COUNT(*)::int FROM inventory_batches b WHERE b.shipment_id = s.id) AS batches,
+              (SELECT COALESCE(SUM(initial_quantity), 0)::int FROM inventory_batches b WHERE b.shipment_id = s.id) AS stems
+            FROM shipments s WHERE s.deleted_at IS NULL ORDER BY s.received_date DESC, s.id DESC LIMIT 20`,
+        sql`SELECT id, variety, initial_quantity, unit_cost, farm_unit_cost, intake_date::text AS intake_date, shipment_id, source
+            FROM inventory_batches WHERE intake_date >= CURRENT_DATE - 45 ORDER BY intake_date DESC, id DESC LIMIT 200`,
+      ]);
+      const costOf = (name) => costs.get(norm(name)) ?? null;
+      const withCost = recipes.map((r) => ({ ...r, ...recipeCost(r, recipes, costOf) }));
+      const names = new Set([...varieties.map((v) => v.name), ...batches.map((b) => b.variety)]);
+      body = (
+        <CostingClient
+          recipes={plain(withCost)}
+          varieties={plain(varieties.map((v) => ({ ...v, cost: costOf(v.name), on_hand: onHand.get(norm(v.name)) || 0 })))}
+          stemNames={[...names].sort((a, b) => a.localeCompare(b))}
+          costMap={Object.fromEntries(costs)}
+          shipments={plain(shipments)}
+          batches={plain(batches)}
+          floorPct={costing.floorPct}
+        />
+      );
+    }
+  } else if (tab === "rentals") {
     const today = todayISO();
     const ready = !!globalThis.__pfSchemaReady8;
     const [items, bookings, ahead] = ready
@@ -65,7 +96,9 @@ export default async function InventoryPage({ searchParams }) {
         <div className="page-sub">
           {tab === "rentals"
             ? "The pieces you lend out: how many you have, when each one is away, and what goes out or comes back this week."
-            : "Log intake, watch freshness, and assign stems to orders."}
+            : tab === "costs"
+              ? "What goes into each product, what a stem really costs once freight and customs are in, and what each one costs you to make."
+              : "Log intake, watch freshness, and assign stems to orders."}
         </div>
         <nav className="subnav" aria-label="Inventory">
           {TABS.map(([k, label]) => (

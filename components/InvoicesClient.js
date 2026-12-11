@@ -68,6 +68,20 @@ const shortDay = (iso) => {
   return y ? new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-CA", { month: "short", day: "numeric", timeZone: "UTC" }) : "";
 };
 
+/* under a line with a recipe: what one costs to make, and the margin at this price (staff only) */
+function LineCost({ cost }) {
+  if (!cost) return null;
+  const at = cost.unknown.length ? `at least ${money(cost.cost)}` : money(cost.cost);
+  const gaps = cost.unknown.length ? ` No cost yet for ${cost.unknown.slice(0, 2).join(", ")}${cost.unknown.length > 2 ? "…" : ""}.` : "";
+  return (
+    <div className={"line-cost" + (cost.low ? " low" : "")} title={`From the recipe for ${cost.recipe}`}>
+      Costs {at} to make
+      {cost.margin !== null ? ` · ${cost.margin}% margin${cost.low ? `, under your ${cost.floor}%` : ""}` : ""}.
+      {gaps}
+    </div>
+  );
+}
+
 /* under a rental line: is the piece free on its days? */
 function RentalNote({ check }) {
   if (!check) return <span className="muted">Checking…</span>;
@@ -116,16 +130,16 @@ export default function InvoicesClient({ prefill, invoices, customers, orders, d
   useEffect(() => { setOrigin(window.location.origin); }, []);
 
   // while writing: are the rented pieces free, and what this does to the date limits
-  const [capacity, setCapacity] = useState({ rentals: [], limits: [] });
-  const capKey = showForm || editing ? JSON.stringify([editing?.id || 0, form.event_date, form.items.map((it) => [it.name, it.qty, it.rental_id || 0, it.rental_date || ""])]) : "";
+  const [capacity, setCapacity] = useState({ rentals: [], limits: [], costs: [] });
+  const capKey = showForm || editing ? JSON.stringify([editing?.id || 0, form.event_date, form.items.map((it) => [it.name, it.qty, it.price, it.rental_id || 0, it.rental_date || ""])]) : "";
   useEffect(() => {
     if (!capKey) return undefined;
     const ctl = new AbortController();
     const t = setTimeout(() => {
       fetch("/api/capacity", {
         method: "POST", headers: { "Content-Type": "application/json" }, signal: ctl.signal,
-        body: JSON.stringify({ invoice_id: editing?.id || 0, event_date: form.event_date, items: form.items.map((it) => ({ name: it.name, qty: it.qty, rental_id: it.rental_id || 0, rental_date: it.rental_date || "" })) }),
-      }).then((r) => (r.ok ? r.json() : null)).then((d) => { if (d) setCapacity({ rentals: d.rentals || [], limits: d.limits || [] }); }).catch(() => {});
+        body: JSON.stringify({ invoice_id: editing?.id || 0, event_date: form.event_date, items: form.items.map((it) => ({ name: it.name, qty: it.qty, price: it.price, rental_id: it.rental_id || 0, rental_date: it.rental_date || "" })) }),
+      }).then((r) => (r.ok ? r.json() : null)).then((d) => { if (d) setCapacity({ rentals: d.rentals || [], limits: d.limits || [], costs: d.costs || [] }); }).catch(() => {});
     }, 450);
     return () => { clearTimeout(t); ctl.abort(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -419,6 +433,7 @@ export default function InvoicesClient({ prefill, invoices, customers, orders, d
               <textarea rows={2} placeholder="Description shown under the item name, optional"
                 value={it.detail} onChange={(e) => setItem(i, { detail: e.target.value })}
                 style={{ marginTop: 8, fontSize: 13 }} />
+              <LineCost cost={capacity.costs.find((c) => c.key === String(i))} />
               {it.rental_id ? (
                 <div className="rent-line">
                   <span className="rent-tag">Rental</span>

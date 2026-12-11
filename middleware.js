@@ -62,6 +62,8 @@ export function middleware(request) {
   const policy = csp(nonce, pathname);
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-nonce", nonce);
+  // lets the layout keep customer-facing pages in the light theme
+  requestHeaders.set("x-pathname", pathname);
   requestHeaders.set("content-security-policy", policy);
   const res = NextResponse.next({ request: { headers: requestHeaders } });
   res.headers.set("Content-Security-Policy", policy);

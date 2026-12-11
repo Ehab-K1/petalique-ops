@@ -499,3 +499,9 @@ export const IconServer = (p) => (
     <path d="M7 7.5h.01M7 16.5h.01" />
   </I>
 );
+
+export const IconMoon = (p) => (
+  <I {...p}>
+    <path d="M20 14.2A8 8 0 0 1 9.8 4 8 8 0 1 0 20 14.2z" />
+  </I>
+);

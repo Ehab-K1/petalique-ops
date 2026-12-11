@@ -25,6 +25,7 @@
   --warn-tint: var(--marigold-tint);
   --bad: #a13d28;
   --bad-tint: #f6e1d8;
+  --on-fill: #fff;          /* text on a filled brand / gold / red control */
 
   /* geometry */
   --rail-w: 236px;
@@ -453,7 +454,7 @@ a.notice:hover { background: var(--hover); }
 
 button.btn, a.btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 7px;
-  background: var(--brand); color: #fff;
+  background: var(--brand); color: var(--on-fill);
   border: 1px solid transparent; border-radius: 999px;
   padding: 9px 18px; font-size: 13.5px; font-weight: 600; letter-spacing: 0.1px; line-height: 1.2;
   cursor: pointer; white-space: nowrap; font-family: inherit;
@@ -468,7 +469,7 @@ button.btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .btn-danger, .btn.btn-danger { background: none; color: var(--bad); border-color: transparent; font-size: 13px; padding: 6px 10px; }
 .btn-danger:hover, .btn.btn-danger:hover { background: var(--bad-tint); }
 .btn-sm, .btn.btn-sm { padding: 6px 13px; font-size: 12.5px; }
-.btn-gold, .btn.btn-gold { background: var(--marigold); color: #fff; }
+.btn-gold, .btn.btn-gold { background: var(--marigold); color: var(--on-fill); }
 .btn-gold:hover, .btn.btn-gold:hover { background: var(--marigold-ink); }
 .icon-btn {
   display: inline-flex; align-items: center; justify-content: center;
@@ -528,7 +529,7 @@ select.quiet:disabled { cursor: default; color: var(--ink); opacity: 1; backgrou
 }
 .chip:hover { border-color: #c2b3a0; color: var(--ink); }
 .chip input { display: none; }
-.chip.on { background: var(--brand); border-color: var(--brand); color: #fff; }
+.chip.on { background: var(--brand); border-color: var(--brand); color: var(--on-fill); }
 .switch {
   position: relative; width: 38px; height: 22px; border-radius: 99px; flex-shrink: 0;
   background: var(--rule-strong); border: none; cursor: pointer; transition: background 0.18s ease;
@@ -539,6 +540,11 @@ select.quiet:disabled { cursor: default; color: var(--ink); opacity: 1; backgrou
 }
 .switch.on { background: var(--brand); }
 .switch.on::after { transform: translateX(16px); }
+/* the dark-mode switch in the menu: its position comes from the theme on <html>, so it is right on first paint */
+.side-theme { width: 100%; border: none; background: none; cursor: pointer; font-family: inherit; text-align: left; }
+.theme-switch { display: inline-block; margin-left: auto; }
+html[data-theme="dark"] .theme-switch { background: var(--brand); }
+html[data-theme="dark"] .theme-switch::after { transform: translateX(16px); }
 
 /* segmented control */
 .seg { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border-radius: 999px; background: #f0e9de; flex-shrink: 0; }
@@ -605,7 +611,7 @@ tr:hover .row-act, .row-act:focus-visible, .row-act:focus-within { opacity: 1; }
 .bell-btn.has { color: var(--ink); }
 .bell-badge {
   position: absolute; top: 5px; right: 4px; min-width: 17px; height: 17px; padding: 0 4px;
-  border-radius: 99px; background: var(--brand); color: #fff; border: 2px solid var(--sheet);
+  border-radius: 99px; background: var(--brand); color: var(--on-fill); border: 2px solid var(--sheet);
   font-size: 9.5px; font-weight: 700; display: flex; align-items: center; justify-content: center;
 }
 .bell-panel { width: 360px; max-width: calc(100vw - 24px); padding: 0; overflow: hidden; }
@@ -715,7 +721,7 @@ tr:hover .row-act, .row-act:focus-visible, .row-act:focus-within { opacity: 1; }
 .filter-toggle.on { background: var(--card); border-color: #cbbda9; }
 .filter-count {
   min-width: 18px; height: 18px; padding: 0 5px; border-radius: 99px;
-  background: var(--brand); color: #fff; font-size: 10.5px; font-weight: 700;
+  background: var(--brand); color: var(--on-fill); font-size: 10.5px; font-weight: 700;
   display: inline-flex; align-items: center; justify-content: center;
 }
 .filter-panel {
@@ -1133,7 +1139,7 @@ a.ledger-row:hover .ledger-label { color: var(--brand); }
 .task-row:last-child { border-bottom: none; }
 .task-check {
   width: 20px; height: 20px; border-radius: 99px; border: 1.5px solid var(--rule-strong); background: var(--card);
-  flex-shrink: 0; margin-top: 1px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; color: #fff;
+  flex-shrink: 0; margin-top: 1px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; color: var(--on-fill);
   transition: border-color 0.15s ease, background 0.15s ease;
 }
 .task-check:hover { border-color: var(--ok); background: var(--ok-tint); }
@@ -1151,7 +1157,7 @@ a.ledger-row:hover .ledger-label { color: var(--brand); }
 
 .steps-bar { display: flex; gap: 8px; margin-bottom: 18px; flex-wrap: wrap; }
 .steps-bar span { font-size: 12.5px; padding: 5px 13px; border-radius: 99px; background: var(--fill); color: var(--ink-soft); font-weight: 500; }
-.steps-bar span.on { background: var(--brand); color: #fff; }
+.steps-bar span.on { background: var(--brand); color: var(--on-fill); }
 .map-row { display: grid; grid-template-columns: 1fr 24px 1fr; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--rule); font-size: 13.5px; }
 .map-row .sample { font-size: 12px; color: var(--ink-soft); }
 .row-err td { background: var(--bad-tint); }
@@ -1692,7 +1698,7 @@ input[type="file"]::file-selector-button:hover { background: var(--table); }
 .admin-foot code, .brand-kv code { font-size: 11.5px; background: var(--fill); padding: 1px 5px; border-radius: 5px; }
 .settings-lede { font-size: 13.5px; margin: -4px 0 16px; max-width: 72ch; line-height: 1.55; }
 .modal-actions { display: flex; justify-content: flex-end; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
-.btn.btn-bad, .btn-bad { background: var(--bad); color: #fff; border-color: var(--bad); }
+.btn.btn-bad, .btn-bad { background: var(--bad); color: var(--on-fill); border-color: var(--bad); }
 .btn.btn-bad:hover, .btn-bad:hover { background: #8a3220; border-color: #8a3220; }
 .warn-text { color: var(--warn) !important; font-weight: 550; }
 .form-grid-3 { display: grid; gap: 14px; grid-template-columns: repeat(3, minmax(0, 1fr)); }

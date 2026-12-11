@@ -68,6 +68,13 @@ one ivory working sheet, and objects (orders, deals, customers) placed on it.
   — no Google Fonts request at runtime.
 - **Colour:** taken from the studio's own packaging — card ivory, bridal red, stem green,
   marigold, rose. Every brand colour is a token in `app/theme.css`; nothing else hard-codes one.
+- **Dark mode:** a "Dark mode" switch in the left menu (and in the phone menu) turns the whole
+  staff app to a warm charcoal version of the same palette. The choice is saved per browser in a
+  small `pf-theme` cookie, so the server draws the first paint in the right theme (no white flash).
+  Light is the default. The palette lives in `app/dark.css` and applies only while
+  `<html data-theme="dark">`; printing is always light. Customer-facing pages (order form, shared
+  invoices and quotes, delivery runs, unsubscribe, privacy) never switch — see `lib/theme.js`. A new
+  colour added to the light theme needs a dark value in `app/dark.css` if it is a literal rather than a token.
 - **Progress** is drawn as beads on a thread (order status, deal stage, stem freshness).
 - **Home (“Today”)** opens with a plain-language summary of the day and the week's orders and
   follow-ups as a timeline.

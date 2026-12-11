@@ -38,6 +38,18 @@ change. Money already paid on an earlier version counts toward the new deposit.
 When the quote is converted to an invoice, the deposit moves with it, so the
 invoice link asks only for the balance.
 
+## The balance on a booked quote (v8)
+
+Once a quote is booked, its link shows what has been paid and, with card
+payments on, a button to pay the balance. **Settings → Payments → When the
+balance is due** sets how many days before the first event date the balance
+falls due (blank: no due date). Balance reminders by email, before, on and after that date, are
+in Settings → Emails, and stop as soon as the balance is paid. A quote that has
+been converted to an invoice takes its balance through the invoice link
+instead. A rented piece on the quote is checked again when the client signs:
+if it was booked for those days in the meantime, signing is refused and the
+client is asked to contact the studio.
+
 ## How payments are confirmed
 
 - **Stripe's notification** (`POST /api/webhooks/stripe`): accepted only with a

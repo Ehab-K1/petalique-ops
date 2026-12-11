@@ -89,11 +89,19 @@ before relying on it.
 - **Headers:** HSTS for two years (HTTPS only), `nosniff`, a strict referrer
   policy, camera allowed only for the app itself, no microphone or location,
   `Cross-Origin-Opener-Policy: same-origin`.
-- **Public links** (invoices, delivery photos) use long random tokens, aren't
-  indexed by search engines and don't leak their address to other sites. Photo
-  files are served with a sandboxing policy.
+- **Public links** (invoices, delivery photos, courier runs, calendar feeds,
+  unsubscribe links) use long random or signed tokens, aren't indexed by search
+  engines and don't leak their address to other sites. Photo files are served
+  with a sandboxing policy. A courier's run link shows addresses, names, phone
+  numbers and delivery notes, never prices or card messages, and stops working two
+  days after the run; a new link can be made at any time, which ends the old one.
+  A calendar link can be turned off or replaced from Your account.
+- **Store orders** arrive only with a valid Shopify signature, and each Shopify
+  order is taken once however often Shopify sends it.
 - **Rate limits:** the public order form takes 5 requests per 10 minutes and 25 a
-  day from one network; business-card reading is limited to 40 an hour per person.
+  day from one network; business-card reading is limited to 40 an hour per person;
+  a courier's run link takes 120 requests per 10 minutes from one network and 400
+  an hour in all.
 - **The daily job** (`/api/cron/daily`) needs `CRON_SECRET` when it's set. Without
   it, it answers only Vercel's scheduler, at most 3 times an hour.
 - **Roles and permissions** limit what each person sees and can do, and are
@@ -136,6 +144,9 @@ June 2026). Review this section when it passes.
 | `ANTHROPIC_API_KEY` | Optional. Reads business cards from a photo |
 | `RESET_2FA_FOR` | Emergency only, see "Locked out" below. Remove it straight after use |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Card payments. Test keys on Preview, live keys on Production only. See PAYMENTS.md |
+| `SHOPIFY_WEBHOOK_SECRET` | Optional. The signing key Shopify shows under Notifications → Webhooks. A store order is taken only when its signature matches |
+| `RESEND_API_KEY` | Optional. Sends emails to clients once Settings → Emails is on. A key that can only send is enough |
+| `APP_URL` | Optional. The address used in links that leave the app (emails, card pages), if it isn't the Vercel one |
 
 Settings → System checks these and warns about anything missing or risky.
 

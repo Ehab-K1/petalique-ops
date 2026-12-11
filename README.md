@@ -8,10 +8,12 @@ Runs on free tiers: **Vercel** (hosting) + **Neon** (Postgres).
 
 Five pieces built on v7's signing and payments, each off or empty until you set it up.
 
-- **Store orders on the board.** Shopify sends new, paid, edited and cancelled orders to
-  `/api/webhooks/shopify`; each lands on the board once (matched by its Shopify id), with
-  the recipient, card message and delivery details, and printable enclosure cards. Needs
-  the three order webhooks in Shopify and `SHOPIFY_WEBHOOK_SECRET` in Vercel.
+- **Store orders on the board.** Shopify's order webhooks (creation, update, cancellation)
+  call `/api/webhooks/shopify`; each order lands on the board once (matched by its Shopify
+  id), with the recipient, card message and delivery details, and printable enclosure
+  cards, and stays up to date when it's paid, edited or cancelled. Needs the three
+  webhooks in Shopify, `SHOPIFY_WEBHOOK_SECRET` in Vercel, and the switch in Settings →
+  Online store.
 - **Emails to clients.** Quote and invoice sent, booked, payment received, balance
   reminders before, on and after the due date, request received, delivered (with the door
   photo) and a review request, each with wording you can change. Sent through Resend,

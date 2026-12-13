@@ -3,7 +3,9 @@ import "@fontsource-variable/instrument-sans/standard.css";
 import "./theme.css";
 import "./globals.css";
 import "./dark.css";
+import "./motion.css";
 import { Toaster } from "@/components/client";
+import Effects from "@/components/Effects";
 import { headers } from "next/headers";
 import { BRAND, brandStyle } from "@/lib/brand";
 import { THEME_BAR } from "@/lib/theme";
@@ -34,6 +36,7 @@ export default async function RootLayout({ children }) {
         {override && <style nonce={nonce} dangerouslySetInnerHTML={{ __html: override }} />}
         {children}
         <Toaster />
+        <Effects />
       </body>
     </html>
   );

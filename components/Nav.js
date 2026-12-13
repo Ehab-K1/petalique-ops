@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import CommandPalette from "./CommandPalette";
 import NotificationBell from "./NotificationBell";
 import LiveSync from "./LiveSync";
 import ThemeSwitch from "./ThemeSwitch";
+import QuickAdd from "./QuickAdd";
 import { BRAND } from "@/lib/brand";
 import {
   IconDashboard, IconFlower, IconFile, IconBanknote, IconUsers, IconUser,
@@ -68,6 +69,7 @@ const NAV_KEY = "pf-nav-groups";
 
 /* A link with a permission shows when the role has it (any of them, for a list) */
 function allowedLink(user, perm) {
+  if (!user) return !perm;          // while a page loads, only links everyone has
   if (!perm || user.role === "admin" || !user.perms) return true;
   return (Array.isArray(perm) ? perm : [perm]).some((k) => user.perms[k]);
 }
@@ -84,16 +86,19 @@ const QUICK_ADD = [
   { href: "/expenses?new=1", label: "Log expense", icon: IconReceipt },
 ];
 
-export default function Nav({ user }) {
+/*
+ * user = null draws the frame only, for the loading screens (components/Skeleton.js):
+ * the same rail and top edge, minus anything that needs to know who is signed in.
+ */
+export default function Nav({ user = null }) {
   const pathname = usePathname();
   const router = useRouter();
   const [drawer, setDrawer] = useState(false);
   const [palette, setPalette] = useState(false);
-  const [quickAdd, setQuickAdd] = useState(false);
   const [folded, setFolded] = useState(() =>
     Object.fromEntries(GROUPS.map((g) => [g.key, !!g.closed])));
 
-  useEffect(() => { setDrawer(false); setQuickAdd(false); }, [pathname]);
+  useEffect(() => { setDrawer(false); }, [pathname]);
 
   // Remembered fold state (per browser). Storage can be unavailable — then the defaults stay.
   useEffect(() => {
@@ -143,9 +148,9 @@ export default function Nav({ user }) {
         <div className="side-brand-name">{BRAND.name}</div>
         <div className="side-brand-sub">{BRAND.sub}</div>
       </Link>
-      <nav className="side-nav">
+      <GlassNav>
         {GROUPS.map((g) => {
-          const links = g.links.filter((l) => (!l.admin || user.role === "admin") && allowedLink(user, l.perm));
+          const links = g.links.filter((l) => (!l.admin || user?.role === "admin") && allowedLink(user, l.perm));
           if (links.length === 0) return null;
           const holdsActive = links.some((l) => isActive(l.href, l.exact, l.also));
           const open = !g.label || holdsActive || !folded[g.key];
@@ -172,13 +177,14 @@ export default function Nav({ user }) {
             </div>
           );
         })}
-      </nav>
+      </GlassNav>
       <div className="side-foot">
         <ThemeSwitch />
         <a href="/order" target="_blank" rel="noreferrer" className="side-link side-link-dim">
           <span className="side-icon"><IconExternal size={15} /></span>
           Customer order form
         </a>
+        {user ? (
         <div className="side-user">
           <Link href="/account" className={"side-user-btn" + (pathname === "/account" ? " on" : "")} aria-label="Your account">
             <span className="side-avatar" aria-hidden="true">{(user.name || "?").slice(0, 1).toUpperCase()}</span>
@@ -191,6 +197,12 @@ export default function Nav({ user }) {
             <IconLogout size={14} />
           </button>
         </div>
+        ) : (
+          <div className="side-user" aria-hidden="true">
+            <span className="side-avatar skel" />
+            <span className="side-user-meta"><span className="skel skel-line" style={{ width: "70%" }} /></span>
+          </div>
+        )}
       </div>
     </>
   );
@@ -223,33 +235,42 @@ export default function Nav({ user }) {
           <kbd>⌘K</kbd>
         </button>
         <div className="topbar-spacer" />
-        <LiveSync />
-        <NotificationBell />
-        <div className="quickadd-wrap">
-          <button className="btn btn-sm" onClick={() => setQuickAdd((q) => !q)} aria-haspopup="menu" aria-expanded={quickAdd}>
-            <IconPlus size={14} /> New
-          </button>
-          {quickAdd && (
-            <>
-              <div className="menu-overlay" onMouseDown={() => setQuickAdd(false)} />
-              <div className="menu-panel">
-                {QUICK_ADD.map((q) => {
-                  const Ic = q.icon;
-                  return (
-                    <Link key={q.href} href={q.href} className="menu-item" onClick={() => setQuickAdd(false)}>
-                      <span className="menu-icon"><Ic size={15} /></span>
-                      {q.label}
-                    </Link>
-                  );
-                })}
-              </div>
-            </>
-          )}
-        </div>
+        {user && <LiveSync />}
+        {user && <NotificationBell />}
+        <QuickAdd items={QUICK_ADD} />
         </div>
       </header>
 
       {palette && <CommandPalette onClose={() => setPalette(false)} />}
     </>
+  );
+}
+
+/*
+ * The rail's links, with one pane of frosted glass that glides to whichever link
+ * the mouse is over and melts away when it leaves the list. Touch screens never
+ * hover, so they keep the plain tap highlight.
+ */
+function GlassNav({ children }) {
+  const nav = useRef(null);
+  const [pane, setPane] = useState(null);   // { top, height } or null
+
+  function follow(e) {
+    if (e.pointerType === "touch") return;
+    const link = e.target.closest?.(".side-link");
+    if (!link || !nav.current?.contains(link)) return;
+    const next = { top: link.offsetTop, height: link.offsetHeight };
+    setPane((p) => (p && p.top === next.top && p.height === next.height && p.on ? p : { ...next, on: true, fresh: !p?.on }));
+  }
+
+  return (
+    <nav className="side-nav glass-nav" ref={nav}
+      onPointerOver={follow}
+      onPointerLeave={() => setPane((p) => (p ? { ...p, on: false } : p))}>
+      <span aria-hidden="true"
+        className={"side-glass" + (pane?.on ? " on" : "") + (pane?.fresh ? " fresh" : "")}
+        style={pane ? { transform: `translateY(${pane.top}px)`, height: pane.height } : undefined} />
+      {children}
+    </nav>
   );
 }

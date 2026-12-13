@@ -1,0 +1,265 @@
+/*
+ * Motion & feedback
+ * -----------------
+ * 1. the New button: gooey reveal of the quick actions, 3D tilt on hover
+ * 2. the rail: a gap between links and one pane of frosted glass that follows the mouse
+ * 3. wrong or missing information: red field + a short shake (components/Effects.js)
+ * 4. loading: placeholder stock with one light sweep, then the real page settles in
+ *
+ * Everything here obeys "reduce motion" through the rule at the end of globals.css.
+ */
+
+:root {
+  --spring: cubic-bezier(0.34, 1.5, 0.6, 1);
+  --sk-base: #efe7dc;
+  --sk-light: #fbf7f0;
+  --glass-top: rgba(255, 255, 255, 0.66);
+  --glass-bottom: rgba(255, 255, 255, 0.3);
+  --glass-edge: rgba(255, 255, 255, 0.8);
+  --glass-shine: rgba(255, 255, 255, 0.95);
+  --glass-shadow: 0 1px 2px rgba(58, 30, 24, 0.06), 0 8px 18px -10px rgba(58, 30, 24, 0.32);
+}
+html[data-theme="dark"] {
+  --sk-base: #151515;
+  --sk-light: #232323;
+  --glass-top: rgba(255, 255, 255, 0.1);
+  --glass-bottom: rgba(255, 255, 255, 0.035);
+  --glass-edge: rgba(255, 255, 255, 0.14);
+  --glass-shine: rgba(255, 255, 255, 0.2);
+  --glass-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 10px 22px -12px rgba(0, 0, 0, 0.9);
+}
+
+/* ============================== 1. New button ============================== */
+
+.qa { position: relative; z-index: 71; width: 40px; height: 40px; flex-shrink: 0; }
+.qa-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
+.qa > .menu-overlay { z-index: 0; }
+
+.qa-fab {
+  position: relative; z-index: 3;
+  width: 40px; height: 40px; border-radius: 99px; border: none; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--brand); color: var(--on-fill); cursor: pointer;
+  box-shadow: 0 1px 2px rgba(58, 30, 24, 0.14), 0 8px 18px -9px rgba(122, 30, 42, 0.6);
+  transition: background 0.15s ease, transform 0.3s var(--spring);
+}
+.qa-fab:hover { background: var(--brand-deep); }
+.qa-fab:active { transform: scale(0.9); }
+.qa-fab:focus-visible { outline: 2px solid var(--brand-line); outline-offset: 3px; }
+.qa-fab svg { transition: transform 0.5s var(--spring); }
+.qa.open .qa-fab { background: var(--brand); }
+.qa.open .qa-fab svg { transform: rotate(135deg); }
+
+/* the goo: plain blobs, blurred and thresholded so touching blobs melt together */
+.qa-goo {
+  position: absolute; z-index: 1; top: -16px; right: -16px;
+  width: 72px; height: calc(72px + var(--n) * var(--step));
+  filter: url(#pf-goo); pointer-events: none;
+}
+.qa-blob {
+  position: absolute; top: 16px; right: 16px;
+  width: 40px; height: 40px; border-radius: 99px; background: var(--brand);
+  transform: translateY(0) scale(0.55);
+  transition: transform 0.36s cubic-bezier(0.55, 0, 0.75, 0.3) calc(var(--ri, 0) * 18ms), opacity 0s;
+}
+.qa.open .qa-blob {
+  transform: translateY(calc((var(--i) + 1) * var(--step))) scale(1);
+  transition: transform 0.56s cubic-bezier(0.3, 1.32, 0.5, 1) calc(var(--i) * 32ms), opacity 0.22s ease;
+}
+.qa .qa-blob.qa-blob-main { transform: none; transition: none; }
+.qa.open .qa-blob.qa-blob-main { animation: qa-swell 0.5s var(--spring); }
+@keyframes qa-swell { 30% { transform: scale(1.16, 1.22); } }
+.qa.settled .qa-blob:not(.qa-blob-main) { opacity: 0; }
+
+/* the real actions, laid exactly over the blobs */
+.qa-list { position: absolute; z-index: 2; top: 0; right: 0; width: 0; height: 0; }
+.qa-item {
+  position: absolute; top: 0; right: 0;
+  display: block; height: 40px; white-space: nowrap;
+  color: var(--ink); text-decoration: none; outline: none;
+  pointer-events: none; opacity: 0;
+  transform: translateY(0) scale(0.55);
+  transform-origin: calc(100% - 20px) 50%;   /* scale around the round button, not the label */
+  transition: transform 0.36s cubic-bezier(0.55, 0, 0.75, 0.3) calc(var(--ri) * 18ms),
+    opacity 0s linear calc(var(--ri) * 18ms + 0.36s);
+}
+.qa.open .qa-item {
+  pointer-events: auto; opacity: 1;
+  transform: translateY(calc((var(--i) + 1) * var(--step))) scale(1);
+  transition: transform 0.56s cubic-bezier(0.3, 1.32, 0.5, 1) calc(var(--i) * 32ms), opacity 0s;
+}
+
+.qa-tilt {
+  --s: 1;
+  position: relative; display: flex; align-items: center; height: 40px;
+  transform: perspective(520px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) scale(var(--s));
+  filter: drop-shadow(0 6px 12px rgba(58, 30, 24, 0.13));
+  transition: transform 0.45s var(--spring), filter 0.25s ease, opacity 0.2s ease;
+}
+.qa-label {
+  position: relative; display: flex; align-items: center; height: 40px;
+  padding: 0 54px 0 17px; border-radius: 99px;
+  background: var(--card); box-shadow: inset 0 0 0 1px var(--rule);
+  font-size: 13.5px; font-weight: 550; letter-spacing: 0.05px;
+  clip-path: inset(0 0 0 calc(100% - 40px) round 99px);
+  transition: clip-path 0.26s ease calc(var(--ri) * 14ms), color 0.2s ease;
+}
+.qa.open .qa-label {
+  clip-path: inset(0 0 0 0 round 99px);
+  transition: clip-path 0.46s cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--i) * 32ms + 260ms), color 0.2s ease;
+}
+.qa-bubble {
+  position: absolute; top: 0; right: 0;
+  width: 40px; height: 40px; border-radius: 99px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--brand); color: var(--on-fill);
+}
+/* a soft light that follows the pointer across the tilted button */
+.qa-label::after, .qa-bubble::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: radial-gradient(circle at var(--gx, 50%) var(--gy, 50%), rgba(255, 255, 255, 0.6), transparent 58%);
+  opacity: 0; transition: opacity 0.2s ease;
+}
+.qa-bubble::after { background: radial-gradient(circle at var(--gx, 50%) var(--gy, 50%), rgba(255, 255, 255, 0.32), transparent 62%); }
+html[data-theme="dark"] .qa-label::after { background: radial-gradient(circle at var(--gx, 50%) var(--gy, 50%), rgba(255, 255, 255, 0.1), transparent 58%); }
+
+@media (hover: hover) {
+  .qa.settled .qa-item:hover .qa-tilt {
+    --s: 1.07;
+    filter: drop-shadow(0 12px 18px rgba(58, 30, 24, 0.24));
+    transition: transform 0.14s ease-out, filter 0.2s ease;
+  }
+  .qa.settled .qa-item:hover .qa-label::after, .qa.settled .qa-item:hover .qa-bubble::after { opacity: 1; }
+  .qa.settled .qa-item:hover .qa-label { color: var(--brand-text); }
+  /* the others step back so the one under the pointer is obvious */
+  .qa.settled .qa-list:hover .qa-item:not(:hover) .qa-tilt { --s: 0.97; }
+  .qa.settled .qa-list:hover .qa-item:not(:hover) .qa-label { color: var(--ink-faint); }
+}
+.qa-item:focus-visible .qa-tilt { --s: 1.05; }
+.qa-item:focus-visible .qa-label { box-shadow: inset 0 0 0 2px var(--brand-line); color: var(--brand-text); }
+
+/* ============================== 2. rail links ============================== */
+
+.glass-nav { position: relative; }
+.glass-nav .side-link { z-index: 1; }
+.glass-nav .side-link + .side-link { margin-top: 4px; }
+.glass-nav .side-group-label { position: relative; z-index: 1; }
+
+.side-glass {
+  position: absolute; top: 0; left: 6px; right: 6px; z-index: 0;
+  border-radius: 11px; pointer-events: none; opacity: 0;
+  background:
+    linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, 0.22) 46%, transparent 60%),
+    linear-gradient(180deg, var(--glass-top), var(--glass-bottom));
+  -webkit-backdrop-filter: blur(14px) saturate(1.7);
+  backdrop-filter: blur(14px) saturate(1.7);
+  border: 1px solid var(--glass-edge);
+  box-shadow: inset 0 1px 0 var(--glass-shine), var(--glass-shadow);
+  transition: transform 0.34s cubic-bezier(0.3, 1.25, 0.5, 1), height 0.3s var(--ease), opacity 0.22s ease;
+}
+.side-glass.on { opacity: 1; }
+.side-glass.fresh { transition: opacity 0.2s ease; }
+
+@media (hover: hover) {
+  /* the glass is the hover now; the current page keeps its sheet-coloured tab */
+  .glass-nav .side-link:not(.active):hover { background: transparent; }
+}
+
+/* ============================== 3. wrong / missing information ============================== */
+
+input.is-invalid, select.is-invalid, textarea.is-invalid {
+  border-color: var(--bad) !important;
+  box-shadow: 0 0 0 3px var(--bad-tint) !important;
+}
+label.field.has-error > span:first-child { color: var(--bad); }
+html[data-theme="dark"] input.is-invalid, html[data-theme="dark"] select.is-invalid, html[data-theme="dark"] textarea.is-invalid {
+  box-shadow: 0 0 0 3px rgba(226, 75, 98, 0.22) !important;
+}
+/* an error toast arrives with a small nudge of its own */
+.toast-err:not(.out) { animation: toast-in 0.24s var(--ease) both, pf-nudge 0.42s 0.18s cubic-bezier(0.36, 0.07, 0.19, 0.97); }
+@keyframes pf-nudge { 20% { translate: -6px 0; } 40% { translate: 5px 0; } 60% { translate: -3px 0; } 80% { translate: 2px 0; } }
+
+/* ============================== 4. loading & reveal ============================== */
+
+/* one band of light sweeps across every placeholder at once (they share the viewport) */
+.sk-page .skel {
+  display: block;
+  background-color: var(--sk-base);
+  background-image: linear-gradient(100deg, transparent 38%, var(--sk-light) 50%, transparent 62%);
+  background-size: 200vw 100vh;
+  background-attachment: fixed;
+  background-repeat: repeat;
+  animation: sk-sweep 1.5s linear infinite;
+  border-radius: 7px;
+}
+@keyframes sk-sweep { from { background-position: 100vw 0; } to { background-position: -100vw 0; } }
+.side-user .skel { display: block; height: 11px; background: var(--sk-base); border-radius: 6px; animation: none; }
+.side-avatar.skel { background: var(--sk-base); border-color: transparent; }
+
+/* on a quick load the placeholders never show at all */
+.sk-page { animation: fade-in 0.25s ease 0.12s both; }
+.sk-page .skel-title { height: 38px; width: 260px; margin: 0 0 12px; }
+.sk-page .skel-sub { height: 15px; width: min(420px, 70vw); margin: 0; }
+
+.sk-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; margin-bottom: 30px; }
+.sk-toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 18px; flex-wrap: wrap; }
+.sk-figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin: 6px 0 26px; }
+.sk-figure { padding: 4px 22px; box-shadow: -1px 0 0 var(--rule); }
+.sk-figure:first-child { padding-left: 0; box-shadow: none; }
+.sk-ledger { padding: 4px 0; }
+.sk-row { display: flex; align-items: center; gap: 16px; padding: 14px 20px; border-bottom: 1px solid var(--rule); }
+.sk-row:last-child { border-bottom: none; }
+.sk-row-head { padding: 12px 20px; }
+.sk-cell { flex: 1; min-width: 0; }
+.sk-bead { display: inline-flex; align-items: center; gap: 7px; }
+.sk-money { margin-left: 8px; }
+.sk-pad { padding: 20px 22px; }
+.sk-split { display: grid; grid-template-columns: 1.3fr 1fr; gap: 18px; margin-top: 18px; }
+.sk-pair { display: grid; grid-template-columns: 1fr 1.4fr; gap: 14px; align-items: center; padding: 11px 0; border-bottom: 1px solid var(--rule); }
+.sk-pair:last-child { border-bottom: none; }
+.sk-beads { display: flex; align-items: center; gap: 46px; margin: -10px 0 24px; padding-left: 4px; }
+.sk-tl { display: flex; gap: 14px; align-items: flex-start; padding: 10px 0; }
+.sk-bars { display: flex; align-items: flex-end; justify-content: space-between; height: 150px; margin-top: 20px; }
+.sk-bars-wide { height: 180px; }
+.sk-board { display: grid; grid-template-columns: repeat(4, minmax(200px, 1fr)); gap: 14px; overflow: hidden; }
+.sk-col { display: flex; flex-direction: column; gap: 10px; }
+.sk-col-head { display: flex; align-items: center; justify-content: space-between; padding: 4px 2px 6px; }
+.sk-ticket { padding: 14px 15px; }
+.sk-ticket-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 16px; }
+.sk-tabs { display: flex; gap: 8px; margin-bottom: 18px; }
+.sk-form { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 22px; }
+
+@media (max-width: 1019px) {
+  .sk-mid, .sk-bead { display: none; }
+  .sk-split, .sk-form { grid-template-columns: 1fr; }
+  .sk-board { grid-template-columns: repeat(2, minmax(160px, 1fr)); }
+  .sk-head > .skel { display: none; }
+}
+
+/* the real page settles in, top to bottom */
+.page:not(.sk-page) > * { animation: reveal 0.55s var(--ease) backwards; }
+.page:not(.sk-page) > :nth-child(2) { animation-delay: 0.04s; }
+.page:not(.sk-page) > :nth-child(3) { animation-delay: 0.09s; }
+.page:not(.sk-page) > :nth-child(4) { animation-delay: 0.14s; }
+.page:not(.sk-page) > :nth-child(5) { animation-delay: 0.19s; }
+.page:not(.sk-page) > :nth-child(6) { animation-delay: 0.24s; }
+.page:not(.sk-page) > :nth-child(n + 7) { animation-delay: 0.28s; }
+@keyframes reveal { from { opacity: 0; transform: translateY(12px); } }
+@keyframes reveal-fade { from { opacity: 0; } }
+
+/* table rows follow one after another */
+.page:not(.sk-page) tbody tr { animation: reveal-fade 0.45s ease backwards; }
+.page:not(.sk-page) tbody tr:nth-child(2) { animation-delay: 0.2s; }
+.page:not(.sk-page) tbody tr:nth-child(3) { animation-delay: 0.23s; }
+.page:not(.sk-page) tbody tr:nth-child(4) { animation-delay: 0.26s; }
+.page:not(.sk-page) tbody tr:nth-child(5) { animation-delay: 0.29s; }
+.page:not(.sk-page) tbody tr:nth-child(6) { animation-delay: 0.32s; }
+.page:not(.sk-page) tbody tr:nth-child(7) { animation-delay: 0.35s; }
+.page:not(.sk-page) tbody tr:nth-child(8) { animation-delay: 0.38s; }
+.page:not(.sk-page) tbody tr:nth-child(n + 9) { animation-delay: 0.41s; }
+.page:not(.sk-page) tbody tr:first-child { animation-delay: 0.17s; }
+
+@media print {
+  .page > *, .page tbody tr { animation: none !important; }
+  .qa { display: none; }
+}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 
 /* ---------- toast system ---------- */
 export function toast(message, type = "ok") {
@@ -112,8 +113,13 @@ export function Tilt({ children, className, style }) {
   );
 }
 
-/* ---------- modal ---------- */
+/* ---------- modal ----------
+   Drawn into <body> (a portal) rather than where it is declared, so a page that is
+   still settling in — or any parent with a transform — can never pull it off-centre
+   or tuck it under the top bar. React events still bubble to the declaring parent. */
 export function Modal({ title, onClose, children, className = "" }) {
+  const [host, setHost] = useState(null);
+  useEffect(() => { setHost(document.body); }, []);
   useEffect(() => {
     function onKey(e) { if (e.key === "Escape") onClose(); }
     document.addEventListener("keydown", onKey);
@@ -123,16 +129,18 @@ export function Modal({ title, onClose, children, className = "" }) {
       document.body.style.overflow = "";
     };
   }, [onClose]);
-  return (
+  if (!host) return null;
+  return createPortal(
     <div className={"modal-overlay" + (className ? ` ${className}` : "")} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="modal-panel">
+      <div className="modal-panel" role="dialog" aria-modal="true" aria-label={typeof title === "string" ? title : undefined}>
         <div className="modal-head">
           <div className="modal-title">{title}</div>
           <button className="modal-x" onClick={onClose} aria-label="Close">✕</button>
         </div>
         {children}
       </div>
-    </div>
+    </div>,
+    host,
   );
 }
 
